@@ -19,6 +19,10 @@ jobs:
       matrix:
         platform: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.11"]
+        include:
+          # pyyaml has no cp311 win_arm64 wheel, so use 3.13 on ARM64
+          - platform: windows-11-arm
+            python-version: "3.13"
 
     steps:
       - uses: actions/checkout@v7

@@ -1,4 +1,5 @@
 import os
+import platform
 import sys
 from importlib.metadata import metadata
 from pathlib import Path
@@ -31,6 +32,11 @@ modules.update(
     }
 )
 
+# Suffix Windows ARM64 builds so they don't collide with the x64 one
+ARCH_SUFFIX = ""
+if sys.platform == "win32" and platform.machine().lower() == "arm64":
+    ARCH_SUFFIX = "-arm64"
+
 PyInstaller.__main__.run(
     [
         "spotdl/__main__.py",
@@ -45,7 +51,7 @@ PyInstaller.__main__.run(
         f"{WEB_COMPONENTS_PATH}{os.pathsep}spotdl/web/components",
         f"--additional-hooks-dir={YTDLP_PATH}",
         "--name",
-        f"spotdl-{__version__}-{sys.platform}",
+        f"spotdl-{__version__}-{sys.platform}{ARCH_SUFFIX}",
         "--console",
         *(f"--collect-all={module}" for module in modules),
     ]
