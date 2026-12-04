@@ -236,7 +236,12 @@ class Genius(LyricsProvider):
                 logger.debug("Genius: failed to fetch %s: %s", url, exc)
                 continue
 
-            if genius_page_response.status_code in RETRY_STATUS_CODES:
+            status_code = genius_page_response.status_code
+            if status_code in RETRY_STATUS_CODES:
+                continue
+
+            # A 403 can be a passing bot check, give it a single retry
+            if status_code == 403 and attempt == 0:
                 continue
 
             if not genius_page_response.ok:

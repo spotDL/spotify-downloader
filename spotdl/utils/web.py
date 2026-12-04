@@ -146,15 +146,32 @@ def validate_setting(key: str, value: Any, action: argparse.Action) -> Optional[
         return f"{key} must be a string"
 
     if key in INT_SETTING_BOUNDS:
-        minimum, maximum = INT_SETTING_BOUNDS[key]
-        if not isinstance(value, int) or isinstance(value, bool):
-            return f"{key} must be an integer"
+        return validate_int_setting(key, value)
 
-        if value < minimum:
-            return f"{key} must be at least {minimum}"
+    return None
 
-        if maximum is not None and value > maximum:
-            return f"{key} must be at most {maximum}"
+
+def validate_int_setting(key: str, value: Any) -> Optional[str]:
+    """
+    Validate an integer setting against its bounds in INT_SETTING_BOUNDS.
+
+    ### Arguments
+    - key: The setting name.
+    - value: The new value.
+
+    ### Returns
+    - returns an error message, or None if the value is valid.
+    """
+
+    minimum, maximum = INT_SETTING_BOUNDS[key]
+    if not isinstance(value, int) or isinstance(value, bool):
+        return f"{key} must be an integer"
+
+    if value < minimum:
+        return f"{key} must be at least {minimum}"
+
+    if maximum is not None and value > maximum:
+        return f"{key} must be at most {maximum}"
 
     return None
 

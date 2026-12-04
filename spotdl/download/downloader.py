@@ -126,7 +126,14 @@ class Downloader:
 
         # Handle deprecated values in config file
         modernize_settings(self.settings)
-        logger.debug("Downloader settings: %s", self.settings)
+        # The Genius token is the user's own, keep it out of the logs
+        logger.debug(
+            "Downloader settings: %s",
+            {
+                key: "<hidden>" if key == "genius_token" and value else value
+                for key, value in self.settings.items()
+            },
+        )
 
         # If no audio providers specified, raise an error
         if len(self.settings["audio_providers"]) == 0:

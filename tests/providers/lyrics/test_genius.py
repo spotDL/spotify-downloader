@@ -321,14 +321,40 @@ def test_non_string_token_is_ignored(access_token):
     assert Genius(access_token).access_token is None
 
 
-@pytest.mark.parametrize("status_code", [403, 404])
-def test_extract_lyrics_does_not_retry_permanent_failures(mocker, status_code):
+def test_extract_lyrics_does_not_retry_permanent_failures(mocker):
     genius = Genius()
     sleep = mocker.patch.object(genius_module.time, "sleep")
     mocker.patch.object(
-        genius.session, "get", return_value=_response(mocker, status_code=status_code)
+        genius.session, "get", return_value=_response(mocker, status_code=404)
     )
 
     assert genius.extract_lyrics(SONG_URL) is None
     genius.session.get.assert_called_once()
     sleep.assert_not_called()
+
+
+def test_extract_lyrics_retries_forbidden_once(mocker):
+    genius = Genius()
+    sleep = mocker.patch.object(genius_module.time, "sleep")
+    mocker.patch.object(
+        genius.session, "get", return_value=_response(mocker, status_code=403)
+    )
+
+    assert genius.extract_lyrics(SONG_URL) is None
+    assert genius.session.get.call_count == 2
+    sleep.assert_called_once()
+
+
+def test_extract_lyrics_recovers_from_a_passing_forbidden(mocker):
+    genius = Genius()
+    mocker.patch.object(genius_module.time, "sleep")
+    mocker.patch.object(
+        genius.session,
+        "get",
+        side_effect=[
+            _response(mocker, status_code=403),
+            _response(mocker, text="<div class='lyrics'>We are linked</div>"),
+        ],
+    )
+
+    assert genius.extract_lyrics(SONG_URL) == "We are linked"
