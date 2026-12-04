@@ -126,7 +126,14 @@ class Downloader:
 
         # Handle deprecated values in config file
         modernize_settings(self.settings)
-        logger.debug("Downloader settings: %s", self.settings)
+        # The Genius token is the user's own, keep it out of the logs
+        logger.debug(
+            "Downloader settings: %s",
+            {
+                key: "<hidden>" if key == "genius_token" and value else value
+                for key, value in self.settings.items()
+            },
+        )
 
         # If no audio providers specified, raise an error
         if len(self.settings["audio_providers"]) == 0:
@@ -188,10 +195,8 @@ class Downloader:
             if lyrics_class is None:
                 raise DownloaderError(f"Invalid lyrics provider: {lyrics_provider}")
             if lyrics_provider == "genius":
-                access_token = self.settings.get("genius_token")
-                if not access_token:
-                    raise DownloaderError("Genius token not found in settings")
-                self.lyrics_providers.append(Genius(access_token))
+                # The token is optional, it's only used for the official API
+                self.lyrics_providers.append(Genius(self.settings.get("genius_token")))
             else:
                 self.lyrics_providers.append(lyrics_class())
 

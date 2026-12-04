@@ -203,3 +203,61 @@ def test_download_file_with_output_dir_ignores_client_output(client, state, tmp_
         asyncio.run(api.download_file(str(tmp_path / "outside.mp3"), client, state))
 
     assert exc_info.value.status_code == 400
+
+
+def test_settings_responses_hide_genius_token(client):
+    client.downloader_settings["genius_token"] = "secret-token"
+    api.app_state.downloader_settings["genius_token"] = "secret-token"
+
+    settings = api.get_settings(client)
+    assert settings["genius_token"] is None
+    assert api.get_options()["genius_token"]["default"] is None
+
+    # The web UI posts back what it received, the stored token must survive
+    settings["format"] = "opus"
+    new_settings = api.update_settings(settings, client)  # type: ignore
+
+    assert new_settings["format"] == "opus"
+    assert new_settings["genius_token"] is None
+    assert client.downloader_settings["genius_token"] == "secret-token"
+    assert client.downloader.settings["genius_token"] == "secret-token"
+
+
+def test_update_settings_can_set_genius_token(client):
+    new_settings = api.update_settings(
+        {"genius_token": "new-token"}, client  # type: ignore
+    )
+
+    assert new_settings["genius_token"] is None
+    assert client.downloader_settings["genius_token"] == "new-token"
+
+
+@pytest.mark.parametrize("value", [12345, ["token"], {"a": 1}, True])
+def test_update_settings_rejects_non_string_genius_token(client, value):
+    with pytest.raises(HTTPException) as error:
+        api.update_settings({"genius_token": value}, client)  # type: ignore
+
+    assert error.value.status_code == 400
+    assert client.downloader_settings["genius_token"] is None
+
+
+def test_update_settings_does_not_log_genius_token(client, caplog):
+    with caplog.at_level(logging.INFO):
+        api.update_settings(
+            {"genius_token": "secret-token", "format": "flac"}, client  # type: ignore
+        )
+
+    assert "flac" in caplog.text
+    assert "secret-token" not in caplog.text
+
+
+def test_update_settings_keeps_old_settings_if_downloader_fails(client, monkeypatch):
+    def broken_downloader(settings, loop=None):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(web_utils, "Downloader", broken_downloader)
+
+    with pytest.raises(RuntimeError):
+        client.update_settings({"format": "flac"})
+
+    assert client.downloader_settings["format"] == DOWNLOADER_OPTIONS["format"]

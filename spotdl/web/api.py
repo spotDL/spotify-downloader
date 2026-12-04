@@ -7,7 +7,7 @@ import os
 import re
 import shutil
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
@@ -30,6 +30,7 @@ from spotdl.utils.web import (
     app_state,
     get_client,
     get_current_state,
+    hide_secret_settings,
 )
 
 __all__ = [
@@ -272,7 +273,9 @@ def get_settings(
     - returns the settings.
     """
 
-    return client.downloader_settings
+    return cast(
+        DownloaderOptions, hide_secret_settings(dict(client.downloader_settings))
+    )
 
 
 @router.post("/api/settings/update")
@@ -292,7 +295,10 @@ def update_settings(
     """
 
     try:
-        return client.update_settings(settings)
+        return cast(
+            DownloaderOptions,
+            hide_secret_settings(dict(client.update_settings(settings))),
+        )
     except ValueError as exception:
         raise HTTPException(status_code=400, detail=str(exception)) from exception
 
@@ -338,7 +344,9 @@ def get_options() -> Dict[str, Any]:
         if action.dest not in WEB_EDITABLE_SETTINGS:
             continue
 
-        default = app_state.downloader_settings.get(action.dest, None)
+        default = hide_secret_settings(dict(app_state.downloader_settings)).get(
+            action.dest, None
+        )
         choices = list(action.choices) if action.choices else None
 
         type_name = ""
