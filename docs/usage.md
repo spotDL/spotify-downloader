@@ -283,8 +283,7 @@ If you don't want the config to load automatically, change the `load_config` opt
     ],
     "lyrics_providers": [
         "genius",
-        "azlyrics",
-        "musixmatch"
+        "azlyrics"
     ],
     "playlist_numbering": false,
     "scan_for_songs": false,
