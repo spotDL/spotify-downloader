@@ -22,6 +22,8 @@ PUBLIC_SEARCH_URL = "https://genius.com/api/search/song"
 # Official API, needs the user's own access token and is rate limited per token.
 API_SEARCH_URL = "https://api.genius.com/search"
 SONG_PAGE_PREFIX = "https://genius.com/"
+# Statuses of a song page request that are worth another attempt.
+RETRY_STATUS_CODES = {429, 500, 502, 503, 504}
 
 # SHA-256 of the access token spotDL used to ship with. It is shared and
 # permanently rate limited, but is still present in config files generated
@@ -46,6 +48,10 @@ class Genius(LyricsProvider):
         """
 
         super().__init__()
+
+        if access_token is not None and not isinstance(access_token, str):
+            logger.warning("Genius: ignoring access token, it must be a string")
+            access_token = None
 
         if (
             access_token
@@ -230,8 +236,12 @@ class Genius(LyricsProvider):
                 logger.debug("Genius: failed to fetch %s: %s", url, exc)
                 continue
 
-            if not genius_page_response.ok:
+            if genius_page_response.status_code in RETRY_STATUS_CODES:
                 continue
+
+            if not genius_page_response.ok:
+                # Not found, blocked, etc. Retrying won't change the answer
+                return None
 
             soup = BeautifulSoup(
                 genius_page_response.text.replace("<br/>", "\n"), "html.parser"

@@ -5,7 +5,7 @@ Module which contains the web client routes and functions.
 import asyncio
 import uuid
 from pathlib import Path
-from typing import Any, Optional, cast
+from typing import Optional
 
 # from datastar_py.sse import DatastarEvent
 from datastar_py.fastapi import ReadSignals
@@ -21,7 +21,12 @@ from spotdl.types.song import Song
 from spotdl.utils.config import get_spotdl_path
 from spotdl.utils.ffmpeg import FFMPEG_FORMATS
 from spotdl.utils.search import get_search_results
-from spotdl.utils.web import Client, app_state, validate_search_term
+from spotdl.utils.web import (
+    Client,
+    app_state,
+    hide_secret_settings,
+    validate_search_term,
+)
 from spotdl.web.utils import Signals, datastar_response, handle_signals
 
 __all__ = ["router"]
@@ -198,7 +203,9 @@ async def handle_get_client_settings(datastar_signals: ReadSignals):
     app_state.logger.info(f"[{signals.client_id}] Sending client settings...")
     yield SSE.patch_signals(
         {
-            "downloader_settings": cast(Any, client.downloader_settings),
+            "downloader_settings": hide_secret_settings(
+                dict(client.downloader_settings)
+            ),
         }
     )
 
@@ -245,7 +252,9 @@ async def handle_post_client_settings(datastar_signals: ReadSignals):
             """)
         yield SSE.patch_signals(
             {
-                "downloader_settings": cast(Any, client.downloader_settings),
+                "downloader_settings": hide_secret_settings(
+                    dict(client.downloader_settings)
+                ),
             }
         )
     else:
@@ -260,7 +269,9 @@ async def handle_post_client_settings(datastar_signals: ReadSignals):
             # Put the settings shown in the UI back to the saved ones
             yield SSE.patch_signals(
                 {
-                    "downloader_settings": cast(Any, client.downloader_settings),
+                    "downloader_settings": hide_secret_settings(
+                        dict(client.downloader_settings)
+                    ),
                 }
             )
         yield SSE.patch_elements("""
@@ -383,7 +394,7 @@ async def handle_get_client_component_settings(datastar_signals: ReadSignals):
     # render the settings content
     yield SSE.patch_elements(
         templates.get_template("settings-content.html.j2").render(
-            downloader_settings=client.downloader_settings,
+            downloader_settings=hide_secret_settings(dict(client.downloader_settings)),
             AUDIO_PROVIDERS=AUDIO_PROVIDERS,
             LYRICS_PROVIDERS=LYRICS_PROVIDERS,
             FORMATS=FFMPEG_FORMATS.keys(),
@@ -393,7 +404,9 @@ async def handle_get_client_component_settings(datastar_signals: ReadSignals):
     # print(f"{spotify_client = }")
     yield SSE.patch_signals(
         {
-            "downloader_settings": cast(Any, client.downloader_settings),
+            "downloader_settings": hide_secret_settings(
+                dict(client.downloader_settings)
+            ),
             # "spotify_settings": {
             #     "client_id": spotify_client.credential_manager.client_id
             # },

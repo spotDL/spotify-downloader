@@ -230,3 +230,34 @@ def test_update_settings_can_set_genius_token(client):
 
     assert new_settings["genius_token"] is None
     assert client.downloader_settings["genius_token"] == "new-token"
+
+
+@pytest.mark.parametrize("value", [12345, ["token"], {"a": 1}, True])
+def test_update_settings_rejects_non_string_genius_token(client, value):
+    with pytest.raises(HTTPException) as error:
+        api.update_settings({"genius_token": value}, client)  # type: ignore
+
+    assert error.value.status_code == 400
+    assert client.downloader_settings["genius_token"] is None
+
+
+def test_update_settings_does_not_log_genius_token(client, caplog):
+    with caplog.at_level(logging.INFO):
+        api.update_settings(
+            {"genius_token": "secret-token", "format": "flac"}, client  # type: ignore
+        )
+
+    assert "flac" in caplog.text
+    assert "secret-token" not in caplog.text
+
+
+def test_update_settings_keeps_old_settings_if_downloader_fails(client, monkeypatch):
+    def broken_downloader(settings, loop=None):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(web_utils, "Downloader", broken_downloader)
+
+    with pytest.raises(RuntimeError):
+        client.update_settings({"format": "flac"})
+
+    assert client.downloader_settings["format"] == DOWNLOADER_OPTIONS["format"]
