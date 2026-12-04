@@ -258,6 +258,23 @@ async def download_file(
     )
 
 
+def hide_secret_settings(settings: DownloaderOptions) -> DownloaderOptions:
+    """
+    Blank out the settings that clients may set, but must not be able to read.
+
+    The web UI skips empty values when it posts the settings back, so the
+    stored value is kept unless the client sets a new one.
+
+    ### Arguments
+    - settings: The settings to send to a client.
+
+    ### Returns
+    - a copy of the settings without the secret values.
+    """
+
+    return DownloaderOptions(**{**settings, "genius_token": None})  # type: ignore
+
+
 @router.get("/api/settings")
 def get_settings(
     client: Client = Depends(get_client),
@@ -272,7 +289,7 @@ def get_settings(
     - returns the settings.
     """
 
-    return client.downloader_settings
+    return hide_secret_settings(client.downloader_settings)
 
 
 @router.post("/api/settings/update")
@@ -292,7 +309,7 @@ def update_settings(
     """
 
     try:
-        return client.update_settings(settings)
+        return hide_secret_settings(client.update_settings(settings))
     except ValueError as exception:
         raise HTTPException(status_code=400, detail=str(exception)) from exception
 
@@ -338,7 +355,9 @@ def get_options() -> Dict[str, Any]:
         if action.dest not in WEB_EDITABLE_SETTINGS:
             continue
 
-        default = app_state.downloader_settings.get(action.dest, None)
+        default = hide_secret_settings(app_state.downloader_settings).get(
+            action.dest, None
+        )
         choices = list(action.choices) if action.choices else None
 
         type_name = ""

@@ -1,7 +1,10 @@
+import hashlib
+
 import pytest
 import requests
 from rapidfuzz import fuzz
 
+from spotdl.providers.lyrics import genius as genius_module
 from spotdl.providers.lyrics.genius import Genius
 
 lyrics = "[Verse 1]\nMore than lovers\nDestined to find one another\nLike lightning and thunder\nCan't have one without the other (woah)\n\n[Chorus]\nIt was written in the stars\nOh, we can't be torn apart\nWe are linked together\nForged in fire forever\nWe are linked together, together\n\n[Drop]\n\n[Verse 2]\nPast the rings of Saturn\nAcross the Milky Way\nWhere it's raining diamonds\nWe'll return someday\nSpeaking life of words\nIn perfect harmony\nI'll run away with you to another galaxy\n[Chorus]\nIt was written in the stars\nOh, we can't be torn apart\nWe are linked together\nForged in fire forever\nWe are linked together, together\n\n[Drop]\n\n[Outro]\nWe are linked, together\nWe are linked, together\nWe are linked, together\nWe are linked, together\n(Oh, woah)"
@@ -156,8 +159,12 @@ def test_get_results_raises_api_error_when_both_searches_fail(mocker):
         ],
     )
 
-    with pytest.raises(RuntimeError, match="docs API limit"):
+    with pytest.raises(RuntimeError) as error:
         genius.get_results("Linked", ["Jim Yosef"])
+
+    # Both failures are reported, not just the fallback's
+    assert "HTTP 403" in str(error.value)
+    assert "docs API limit" in str(error.value)
 
 
 def test_get_results_skips_malformed_hits(mocker):
@@ -171,6 +178,11 @@ def test_get_results_skips_malformed_hits(mocker):
                 {"type": "song"},
                 {"type": "song", "result": {"full_title": "No url"}},
                 {"type": "song", "result": {"url": "https://genius.com/x"}},
+                {"type": "song", "result": {"full_title": "Relative", "url": "/x"}},
+                {
+                    "type": "song",
+                    "result": {"full_title": "Other host", "url": "https://x.test/"},
+                },
             ]
         }
     }
@@ -209,3 +221,96 @@ def test_get_results_raises_website_error_without_token(mocker, access_token):
         genius.get_results("Linked", ["Jim Yosef"])
 
     genius.session.get.assert_called_once()
+
+
+# A 200 response that isn't a search result, e.g. the endpoint changed
+UNKNOWN_SHAPE = {"meta": {"status": 200}, "response": {}}
+
+
+def test_get_results_falls_back_to_api_on_unknown_response_shape(mocker):
+    genius = Genius("test-token")
+    mocker.patch.object(
+        genius.session,
+        "get",
+        side_effect=[
+            _response(mocker, payload=UNKNOWN_SHAPE),
+            _response(mocker, payload=API_SEARCH),
+        ],
+    )
+
+    assert genius.get_results("Linked", ["Jim Yosef"]) == EXPECTED_RESULTS
+    assert genius.session.get.call_count == 2
+
+
+def test_get_results_raises_on_unknown_response_shape_without_token(mocker):
+    genius = Genius()
+    mocker.patch.object(
+        genius.session, "get", return_value=_response(mocker, payload=UNKNOWN_SHAPE)
+    )
+
+    with pytest.raises(RuntimeError, match="Unexpected Genius search response"):
+        genius.get_results("Linked", ["Jim Yosef"])
+
+
+def test_retired_bundled_token_is_ignored(mocker, monkeypatch):
+    monkeypatch.setattr(
+        genius_module,
+        "RETIRED_TOKEN_SHA256",
+        hashlib.sha256(b"old-bundled-token").hexdigest(),
+    )
+
+    assert Genius("my-own-token").access_token == "my-own-token"
+
+    genius = Genius("old-bundled-token")
+    assert genius.access_token is None
+
+    # No fallback to the official API with the retired token
+    mocker.patch.object(
+        genius.session, "get", return_value=_response(mocker, status_code=403)
+    )
+    with pytest.raises(RuntimeError, match="HTTP 403"):
+        genius.get_results("Linked", ["Jim Yosef"])
+
+    genius.session.get.assert_called_once()
+
+
+def test_extract_lyrics_retries_failed_requests(mocker):
+    genius = Genius()
+    sleep = mocker.patch.object(genius_module.time, "sleep")
+    mocker.patch.object(
+        genius.session,
+        "get",
+        side_effect=[
+            requests.ConnectionError("boom"),
+            _response(mocker, status_code=429),
+            _response(mocker, text="<div class='lyrics'>We are linked</div>"),
+        ],
+    )
+
+    assert genius.extract_lyrics(SONG_URL) == "We are linked"
+    assert genius.session.get.call_count == 3
+    assert sleep.call_count == 2
+
+
+def test_extract_lyrics_gives_up_after_four_attempts(mocker):
+    genius = Genius()
+    mocker.patch.object(genius_module.time, "sleep")
+    mocker.patch.object(
+        genius.session, "get", side_effect=requests.ConnectionError("boom")
+    )
+
+    assert genius.extract_lyrics(SONG_URL) is None
+    assert genius.session.get.call_count == 4
+
+
+def test_extract_lyrics_keeps_words_containing_desc(mocker):
+    genius = Genius()
+    mocker.patch.object(
+        genius.session,
+        "get",
+        return_value=_response(
+            mocker, text="<div class='lyrics'>I can't describe it</div>"
+        ),
+    )
+
+    assert genius.extract_lyrics(SONG_URL) == "I can't describe it"

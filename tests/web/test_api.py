@@ -203,3 +203,30 @@ def test_download_file_with_output_dir_ignores_client_output(client, state, tmp_
         asyncio.run(api.download_file(str(tmp_path / "outside.mp3"), client, state))
 
     assert exc_info.value.status_code == 400
+
+
+def test_settings_responses_hide_genius_token(client):
+    client.downloader_settings["genius_token"] = "secret-token"
+    api.app_state.downloader_settings["genius_token"] = "secret-token"
+
+    settings = api.get_settings(client)
+    assert settings["genius_token"] is None
+    assert api.get_options()["genius_token"]["default"] is None
+
+    # The web UI posts back what it received, the stored token must survive
+    settings["format"] = "opus"
+    new_settings = api.update_settings(settings, client)  # type: ignore
+
+    assert new_settings["format"] == "opus"
+    assert new_settings["genius_token"] is None
+    assert client.downloader_settings["genius_token"] == "secret-token"
+    assert client.downloader.settings["genius_token"] == "secret-token"
+
+
+def test_update_settings_can_set_genius_token(client):
+    new_settings = api.update_settings(
+        {"genius_token": "new-token"}, client  # type: ignore
+    )
+
+    assert new_settings["genius_token"] is None
+    assert client.downloader_settings["genius_token"] == "new-token"

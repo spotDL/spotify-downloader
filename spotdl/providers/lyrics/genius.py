@@ -2,7 +2,9 @@
 Genius Lyrics module.
 """
 
+import hashlib
 import logging
+import time
 from typing import Any, Dict, List, Optional
 
 import requests
@@ -19,6 +21,14 @@ logger = logging.getLogger(__name__)
 PUBLIC_SEARCH_URL = "https://genius.com/api/search/song"
 # Official API, needs the user's own access token and is rate limited per token.
 API_SEARCH_URL = "https://api.genius.com/search"
+SONG_PAGE_PREFIX = "https://genius.com/"
+
+# SHA-256 of the access token spotDL used to ship with. It is shared and
+# permanently rate limited, but is still present in config files generated
+# by older versions, so it's treated as if no token was set.
+RETIRED_TOKEN_SHA256 = (
+    "270806d6e095b13031ca218eac72fdd62b0ff9cd13dc59ec0f4566af1f66c525"
+)
 
 
 class Genius(LyricsProvider):
@@ -36,6 +46,13 @@ class Genius(LyricsProvider):
         """
 
         super().__init__()
+
+        if (
+            access_token
+            and hashlib.sha256(access_token.encode("utf-8")).hexdigest()
+            == RETIRED_TOKEN_SHA256
+        ):
+            access_token = None
 
         self.access_token = access_token
 
@@ -71,15 +88,22 @@ class Genius(LyricsProvider):
             if not self.access_token:
                 raise
 
+            website_error = exc
             logger.debug(
                 "Genius: website search failed (%s), trying the official API", exc
             )
 
-        return self._search(
-            API_SEARCH_URL,
-            title,
-            headers={"Authorization": f"Bearer {self.access_token}"},
-        )
+        try:
+            return self._search(
+                API_SEARCH_URL,
+                title,
+                headers={"Authorization": f"Bearer {self.access_token}"},
+            )
+        except (requests.RequestException, RuntimeError) as exc:
+            raise RuntimeError(
+                f"Website search failed: {website_error}. "
+                f"Official API search failed: {exc}"
+            ) from exc
 
     def _search(
         self, url: str, title: str, headers: Optional[Dict[str, str]] = None
@@ -141,12 +165,20 @@ class Genius(LyricsProvider):
 
         ### Returns
         - A dictionary with the results. (The key is the title and the value is the url.)
+
+        ### Errors
+        - RuntimeError: The response has neither `hits` nor `sections`.
         """
 
         hits = response.get("hits")
         if not isinstance(hits, list):
+            sections = response.get("sections")
+            if not isinstance(sections, list):
+                # Not "nothing found", the response isn't what we expect
+                raise RuntimeError("Unexpected Genius search response")
+
             hits = []
-            for section in response.get("sections") or []:
+            for section in sections:
                 if isinstance(section, dict):
                     hits.extend(section.get("hits") or [])
 
@@ -162,7 +194,11 @@ class Genius(LyricsProvider):
 
             title = result.get("full_title")
             url = result.get("url")
-            if isinstance(title, str) and isinstance(url, str) and title and url:
+            if not isinstance(title, str) or not isinstance(url, str) or not title:
+                continue
+
+            # The url is fetched later on, only accept Genius song pages
+            if url.startswith(SONG_PAGE_PREFIX):
                 results[title] = url
 
         return results
@@ -180,16 +216,21 @@ class Genius(LyricsProvider):
         """
 
         soup = None
-        counter = 0
-        while counter < 4:
-            genius_page_response = self.session.get(
-                url,
-                timeout=10,
-                proxies=GlobalConfig.get_parameter("proxies"),
-            )
+        for attempt in range(4):
+            if attempt > 0:
+                time.sleep(0.5 * attempt)
+
+            try:
+                genius_page_response = self.session.get(
+                    url,
+                    timeout=10,
+                    proxies=GlobalConfig.get_parameter("proxies"),
+                )
+            except requests.RequestException as exc:
+                logger.debug("Genius: failed to fetch %s: %s", url, exc)
+                continue
 
             if not genius_page_response.ok:
-                counter += 1
                 continue
 
             soup = BeautifulSoup(
@@ -223,11 +264,4 @@ class Genius(LyricsProvider):
         if not lyrics:
             return None
 
-        # Clean lyrics
-        lyrics = lyrics.strip()
-
-        # Remove desc at the beginning if it exists
-        for to_remove in ["desc", "Desc"]:
-            lyrics.replace(to_remove, "", 1)
-
-        return lyrics
+        return lyrics.strip()
