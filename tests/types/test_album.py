@@ -1,6 +1,57 @@
 import pytest
 
 from spotdl.types.album import Album
+from spotdl.utils.spotify import SpotifyClient
+
+
+def test_album_get_metadata_without_label(monkeypatch):
+    """
+    Regression test for #2767: album sync must not crash with
+    KeyError: 'label' when the Spotify API album response omits
+    the label field.
+    """
+
+    class FakeSpotifyClient:
+        """Minimal stub of the Spotify client for Album.get_metadata."""
+
+        def album(self, _url):
+            return {
+                "id": "test-album-id",
+                "name": "Test Album",
+                "artists": [{"name": "Test Artist"}],
+                "album_type": "album",
+                "release_date": "2024-01-01",
+                "total_tracks": 1,
+                "tracks": {"items": [{"disc_number": 1}]},
+                "images": [],
+                "copyrights": [],
+            }
+
+        def album_tracks(self, _url):
+            return {
+                "items": [
+                    {
+                        "name": "Test Track",
+                        "artists": [{"name": "Test Artist"}],
+                        "disc_number": 1,
+                        "duration_ms": 180000,
+                        "track_number": 1,
+                        "id": "test-track-id",
+                        "explicit": False,
+                        "external_urls": {
+                            "spotify": "https://open.spotify.com/track/test-track-id"
+                        },
+                    }
+                ],
+                "next": None,
+            }
+
+    monkeypatch.setattr(SpotifyClient, "_instance", FakeSpotifyClient())
+
+    _, songs = Album.get_metadata("https://open.spotify.com/album/test-album-id")
+
+    assert len(songs) == 1
+    assert songs[0].publisher == ""
 
 
 def test_album_init():
