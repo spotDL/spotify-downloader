@@ -185,8 +185,12 @@ class Genius(LyricsProvider):
 
             hits = []
             for section in sections:
-                if isinstance(section, dict):
-                    hits.extend(section.get("hits") or [])
+                # Skip malformed sections, the other ones may still have songs
+                section_hits = (
+                    section.get("hits") if isinstance(section, dict) else None
+                )
+                if isinstance(section_hits, list):
+                    hits.extend(section_hits)
 
         results: Dict[str, str] = {}
         for hit in hits:

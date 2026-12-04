@@ -358,3 +358,25 @@ def test_extract_lyrics_recovers_from_a_passing_forbidden(mocker):
     )
 
     assert genius.extract_lyrics(SONG_URL) == "We are linked"
+
+
+def test_get_results_skips_malformed_sections(mocker):
+    genius = Genius()
+    payload = {
+        "response": {
+            "sections": [
+                {"type": "song", "hits": 1},
+                {"type": "song", "hits": "junk"},
+                {"type": "song", "hits": {"result": {}}},
+                {"type": "song"},
+                "junk",
+                None,
+                {"type": "song", "hits": [SONG_HIT]},
+            ]
+        }
+    }
+    mocker.patch.object(
+        genius.session, "get", return_value=_response(mocker, payload=payload)
+    )
+
+    assert genius.get_results("Linked", ["Jim Yosef"]) == EXPECTED_RESULTS
