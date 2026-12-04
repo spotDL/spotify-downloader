@@ -3,8 +3,11 @@ import re
 import sys
 
 import pytest
+import requests
 
+import spotdl.console.entry_point
 from spotdl.console.entry_point import console_entry_point
+from spotdl.utils.ffmpeg import FFmpegError
 from spotdl.utils.spotify import SpotifyClient
 from tests.conftest import clean_ansi_sequence, new_initialize
 
@@ -50,6 +53,39 @@ def test_show_version(capsys, monkeypatch, argument):
     out, _ = capsys.readouterr()
 
     assert re.match(r"\d{1,2}\.\d{1,2}\.\d{1,3}", out) is not None
+
+
+@pytest.mark.parametrize(
+    "exception",
+    [
+        FFmpegError("no ffmpeg url"),
+        requests.ConnectionError("connection failed"),
+        requests.Timeout("timed out"),
+        PermissionError("cannot write ffmpeg"),
+    ],
+)
+def test_ffmpeg_download_failure_falls_back(monkeypatch, exception):
+    """
+    A failed ffmpeg download in a frozen executable should not abort startup
+    before the --ffmpeg path is checked.
+    """
+
+    def mock_download_ffmpeg():
+        raise exception
+
+    monkeypatch.setattr(sys, "argv", ["dummy", "download", "query"])
+    monkeypatch.setattr(spotdl.console.entry_point, "is_executable", lambda: True)
+    monkeypatch.setattr(
+        spotdl.console.entry_point, "download_ffmpeg", mock_download_ffmpeg
+    )
+    monkeypatch.setattr(
+        spotdl.console.entry_point, "is_ffmpeg_installed", lambda *_: False
+    )
+
+    # The download error is swallowed and startup reaches the ffmpeg check,
+    # which raises the "not installed" error instead of the download error
+    with pytest.raises(FFmpegError, match="FFmpeg is not installed"):
+        console_entry_point()
 
 
 @pytest.mark.live

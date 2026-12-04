@@ -5,6 +5,7 @@ and checking for ffmpeg binary, and downloading it if not found.
 
 import asyncio
 import functools
+import io
 import os
 import platform
 import re
@@ -13,7 +14,8 @@ import shutil
 import stat
 import subprocess
 import sys
-from pathlib import Path
+import zipfile
+from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 import requests
@@ -38,10 +40,20 @@ __all__ = [
     "async_convert",
 ]
 
+# Windows on ARM64: platform.machine() reports "ARM64" (lowercased to
+# "arm64"). ffmpeg-static has no native win-arm64 build, so use the
+# BtbN build of the FFmpeg 9.1 release branch, which ships as a zip
+# (ffmpeg.exe is extracted on download).
+FFMPEG_WINDOWS_ARM64_URL = (
+    "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/"
+    "ffmpeg-n9.1-latest-winarm64-gpl-9.1.zip"
+)
+
 FFMPEG_URLS = {
     "windows": {
         "amd64": "https://github.com/eugeneware/ffmpeg-static/releases/download/b4.4/win32-x64",
         "i686": "https://github.com/eugeneware/ffmpeg-static/releases/download/b4.4/win32-ia32",
+        "arm64": FFMPEG_WINDOWS_ARM64_URL,
     },
     "linux": {
         "x86_64": "https://github.com/eugeneware/ffmpeg-static/releases/download/b4.4/linux-x64",
@@ -243,6 +255,12 @@ def download_ffmpeg() -> Path:
 
     # Download binary and save it to a file in spotdl directory
     ffmpeg_binary = requests.get(ffmpeg_url, allow_redirects=True, timeout=10).content
+
+    # Some builds (e.g. Windows ARM64) are distributed as zip archives,
+    # extract the ffmpeg executable from <dir>/bin/ in that case
+    if ffmpeg_url.endswith(".zip"):
+        ffmpeg_binary = _extract_ffmpeg_from_zip(ffmpeg_binary, ffmpeg_path.name)
+
     with open(ffmpeg_path, "wb") as ffmpeg_file:
         ffmpeg_file.write(ffmpeg_binary)
 
@@ -251,6 +269,40 @@ def download_ffmpeg() -> Path:
         ffmpeg_path.chmod(ffmpeg_path.stat().st_mode | stat.S_IEXEC)
 
     return ffmpeg_path
+
+
+def _extract_ffmpeg_from_zip(archive: bytes, binary_name: str) -> bytes:
+    """
+    Extract the ffmpeg executable from a zip archive.
+
+    ### Arguments
+    - archive: zip archive contents.
+    - binary_name: name of the ffmpeg executable (e.g. ffmpeg.exe).
+
+    ### Returns
+    - Contents of the ffmpeg executable.
+
+    ### Errors
+    - FFmpegError if the archive is invalid or doesn't contain ffmpeg.
+    """
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as zip_file:
+            members = [
+                name
+                for name in zip_file.namelist()
+                if PurePosixPath(name).name.lower() == binary_name.lower()
+            ]
+
+            if not members:
+                raise FFmpegError(f"{binary_name} not found in downloaded archive.")
+
+            # Prefer the binary located in a bin/ directory
+            members.sort(key=lambda name: PurePosixPath(name).parent.name != "bin")
+
+            return zip_file.read(members[0])
+    except zipfile.BadZipFile as exception:
+        raise FFmpegError("Downloaded ffmpeg archive is invalid.") from exception
 
 
 def _build_ffmpeg_arguments(

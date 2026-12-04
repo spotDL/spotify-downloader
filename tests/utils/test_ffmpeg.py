@@ -1,7 +1,9 @@
+import io
 import os
 import pathlib
 import platform
 import shutil
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -110,6 +112,113 @@ def test_download_ffmpeg(monkeypatch, tmp_path):
     monkeypatch.setattr(spotdl.utils.ffmpeg, "get_spotdl_path", lambda *_: tmp_path)
 
     assert download_ffmpeg() is not None
+
+
+WINDOWS_X64_FFMPEG_URL = (
+    "https://github.com/eugeneware/ffmpeg-static/releases/download/b4.4/win32-x64"
+)
+WINDOWS_ARM64_FFMPEG_URL = (
+    "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/"
+    "ffmpeg-n9.1-latest-winarm64-gpl-9.1.zip"
+)
+
+
+class MockResponse:
+    def __init__(self, content):
+        self.content = content
+
+
+def make_ffmpeg_zip(binary):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("ffmpeg-n9.1-latest-winarm64-gpl-9.1/LICENSE.txt", b"license")
+        archive.writestr(
+            "ffmpeg-n9.1-latest-winarm64-gpl-9.1/bin/ffprobe.exe", b"probe"
+        )
+        archive.writestr("ffmpeg-n9.1-latest-winarm64-gpl-9.1/bin/ffmpeg.exe", binary)
+
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("machine", "expected_url"),
+    [
+        ("AMD64", WINDOWS_X64_FFMPEG_URL),
+        ("ARM64", WINDOWS_ARM64_FFMPEG_URL),
+        ("arm64", WINDOWS_ARM64_FFMPEG_URL),
+    ],
+)
+def test_download_ffmpeg_windows_url(monkeypatch, tmp_path, machine, expected_url):
+    """
+    Test that download_ffmpeg picks the correct url on Windows x64 and ARM64.
+    """
+
+    urls = []
+    binary = b"fake ffmpeg binary"
+
+    def mock_get(url, *_args, **_kwargs):
+        urls.append(url)
+        if url.endswith(".zip"):
+            return MockResponse(make_ffmpeg_zip(binary))
+
+        return MockResponse(binary)
+
+    monkeypatch.setattr(spotdl.utils.ffmpeg, "get_spotdl_path", lambda *_: tmp_path)
+    monkeypatch.setattr(spotdl.utils.ffmpeg.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(spotdl.utils.ffmpeg.platform, "machine", lambda: machine)
+    monkeypatch.setattr(spotdl.utils.ffmpeg.requests, "get", mock_get)
+
+    ffmpeg_path = download_ffmpeg()
+
+    assert urls == [expected_url]
+    assert ffmpeg_path == Path(tmp_path, "ffmpeg.exe")
+    assert ffmpeg_path.read_bytes() == binary
+
+
+def test_download_ffmpeg_extracts_zip(monkeypatch, tmp_path):
+    """
+    Test that download_ffmpeg extracts ffmpeg.exe from a zip archive.
+    """
+
+    binary = b"MZ arm64 ffmpeg"
+
+    monkeypatch.setattr(spotdl.utils.ffmpeg, "get_spotdl_path", lambda *_: tmp_path)
+    monkeypatch.setattr(spotdl.utils.ffmpeg.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(spotdl.utils.ffmpeg.platform, "machine", lambda: "ARM64")
+    monkeypatch.setattr(
+        spotdl.utils.ffmpeg.requests,
+        "get",
+        lambda *_args, **_kwargs: MockResponse(make_ffmpeg_zip(binary)),
+    )
+
+    ffmpeg_path = download_ffmpeg()
+
+    assert ffmpeg_path == Path(tmp_path, "ffmpeg.exe")
+    assert ffmpeg_path.read_bytes() == binary
+
+
+def test_download_ffmpeg_invalid_zip(monkeypatch, tmp_path):
+    """
+    Test that download_ffmpeg raises FFmpegError for an archive without ffmpeg.
+    """
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("ffmpeg-n9.1-latest-winarm64-gpl-9.1/LICENSE.txt", b"license")
+
+    monkeypatch.setattr(spotdl.utils.ffmpeg, "get_spotdl_path", lambda *_: tmp_path)
+    monkeypatch.setattr(spotdl.utils.ffmpeg.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(spotdl.utils.ffmpeg.platform, "machine", lambda: "ARM64")
+    monkeypatch.setattr(
+        spotdl.utils.ffmpeg.requests,
+        "get",
+        lambda *_args, **_kwargs: MockResponse(buffer.getvalue()),
+    )
+
+    with pytest.raises(FFmpegError):
+        download_ffmpeg()
+
+    assert not Path(tmp_path, "ffmpeg.exe").exists()
 
 
 @pytest.mark.live
