@@ -86,7 +86,13 @@ def entry_point():
     # if it's not present download it create config file
     if is_executable():
         if is_ffmpeg_installed() is False:
-            download_ffmpeg()
+            try:
+                download_ffmpeg()
+            except (FFmpegError, OSError) as exception:
+                # Fall through to the check below, so the user can still
+                # provide ffmpeg via --ffmpeg (e.g. unsupported architecture,
+                # network failure). Requests exceptions inherit from OSError.
+                logger.warning("Failed to download ffmpeg: %s", exception)
 
     # Check if ffmpeg is installed
     if is_ffmpeg_installed(downloader_settings["ffmpeg"]) is False:
