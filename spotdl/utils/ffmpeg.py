@@ -40,18 +40,19 @@ __all__ = [
 
 FFMPEG_URLS = {
     "windows": {
-        "amd64": "https://github.com/eugeneware/ffmpeg-static/releases/download/b4.4/win32-x64",
-        "i686": "https://github.com/eugeneware/ffmpeg-static/releases/download/b4.4/win32-ia32",
+        "amd64": "https://github.com/TzurSoffer/FFMPEG-MIRROR/releases/download/V1/win32-x64",
+        "i686": "https://github.com/TzurSoffer/FFMPEG-MIRROR/releases/download/V1/win32-ia32",
+        "arm64": "https://github.com/TzurSoffer/FFMPEG-MIRROR/releases/download/V1/win-arm64",
     },
     "linux": {
-        "x86_64": "https://github.com/eugeneware/ffmpeg-static/releases/download/b4.4/linux-x64",
-        "x86": "https://github.com/eugeneware/ffmpeg-static/releases/download/b4.4/linux-ia32",
-        "arm32": "https://github.com/eugeneware/ffmpeg-static/releases/download/b4.4/linux-arm",
-        "aarch64": "https://github.com/eugeneware/ffmpeg-static/releases/download/b4.4/linux-arm64",
+        "x86_64": "https://github.com/TzurSoffer/FFMPEG-MIRROR/releases/download/V1/linux-x64",
+        "x86": "https://github.com/TzurSoffer/FFMPEG-MIRROR/releases/download/V1/linux-ia32",
+        "arm32": "https://github.com/TzurSoffer/FFMPEG-MIRROR/releases/download/V1/linux-arm",
+        "aarch64": "https://github.com/TzurSoffer/FFMPEG-MIRROR/releases/download/V1/linux-arm64",
     },
     "darwin": {
-        "x86_64": "https://github.com/eugeneware/ffmpeg-static/releases/download/b4.4/darwin-x64",
-        "arm64": "https://github.com/eugeneware/ffmpeg-static/releases/download/b4.4/darwin-arm64",
+        "x86_64": "https://github.com/TzurSoffer/FFMPEG-MIRROR/releases/download/V1/darwin-x64",
+        "arm64": "https://github.com/TzurSoffer/FFMPEG-MIRROR/releases/download/V1/darwin-arm64",
     },
 }
 
