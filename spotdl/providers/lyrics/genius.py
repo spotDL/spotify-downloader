@@ -2,7 +2,8 @@
 Genius Lyrics module.
 """
 
-from typing import Dict, List, Optional
+import logging
+from typing import Any, Dict, List, Optional
 
 import requests
 from bs4 import BeautifulSoup
@@ -11,6 +12,13 @@ from spotdl.providers.lyrics.base import LyricsProvider
 from spotdl.utils.config import GlobalConfig
 
 __all__ = ["Genius"]
+
+logger = logging.getLogger(__name__)
+
+# Search used by the genius.com website, needs no access token.
+PUBLIC_SEARCH_URL = "https://genius.com/api/search/song"
+# Official API, needs an access token and is rate limited per token.
+API_SEARCH_URL = "https://api.genius.com/search"
 
 
 class Genius(LyricsProvider):
@@ -27,12 +35,8 @@ class Genius(LyricsProvider):
 
         self.access_token = access_token
 
-        self.headers.update(
-            {
-                "Authorization": f"Bearer {self.access_token}",
-            }
-        )
-
+        # The access token is deliberately kept out of the session headers,
+        # genius.com counts any request carrying it against the token's quota.
         self.session = requests.Session()
         self.session.headers.update(self.headers)
 
@@ -47,15 +51,54 @@ class Genius(LyricsProvider):
 
         ### Returns
         - A dictionary with the results. (The key is the title and the value is the url.)
+
+        ### Notes
+        - The website search is tried first, since the default access token
+          is shared by all spotDL users and is nearly always rate limited.
+          The official API is only used if the website search fails.
         """
 
         artists_str = ", ".join(artists)
         title = f"{name} - {artists_str}"
 
+        try:
+            return self._search(PUBLIC_SEARCH_URL, title)
+        except (requests.RequestException, RuntimeError) as exc:
+            if not self.access_token:
+                raise
+
+            logger.debug(
+                "Genius: website search failed (%s), trying the official API", exc
+            )
+
+        return self._search(
+            API_SEARCH_URL,
+            title,
+            headers={"Authorization": f"Bearer {self.access_token}"},
+        )
+
+    def _search(
+        self, url: str, title: str, headers: Optional[Dict[str, str]] = None
+    ) -> Dict[str, str]:
+        """
+        Search for a song using the given Genius search endpoint.
+
+        ### Arguments
+        - url: The search endpoint.
+        - title: The search query.
+        - headers: Additional headers for this request.
+
+        ### Returns
+        - A dictionary with the results. (The key is the title and the value is the url.)
+
+        ### Errors
+        - RuntimeError: The endpoint didn't return search results.
+        """
+
         search_resp = self.session.get(
-            "https://api.genius.com/search",
+            url,
             params={"q": title},
-            headers=self.headers,
+            headers=headers,
             timeout=10,
             proxies=GlobalConfig.get_parameter("proxies"),
         )
@@ -65,16 +108,58 @@ class Genius(LyricsProvider):
                 f"Received HTTP {search_resp.status_code} from {search_resp.url}"
             )
 
-        search_response = search_resp.json()
+        try:
+            search_response = search_resp.json()
+        except ValueError as exc:
+            raise RuntimeError(f"Received invalid JSON from {search_resp.url}") from exc
 
-        if "response" not in search_response:
-            raise RuntimeError(
-                search_response.get("meta", {}).get("message", "Unknown API error")
+        if not isinstance(search_response, dict) or not isinstance(
+            search_response.get("response"), dict
+        ):
+            meta = (
+                search_response.get("meta")
+                if isinstance(search_response, dict)
+                else None
             )
+            message = meta.get("message") if isinstance(meta, dict) else None
+            raise RuntimeError(message or "Unknown API error")
+
+        return self._parse_results(search_response["response"])
+
+    @staticmethod
+    def _parse_results(response: Dict[str, Any]) -> Dict[str, str]:
+        """
+        Get the song results out of a Genius search response.
+
+        ### Arguments
+        - response: The `response` object of the search. The official API
+          returns `hits`, the website search returns `sections[].hits`.
+
+        ### Returns
+        - A dictionary with the results. (The key is the title and the value is the url.)
+        """
+
+        hits = response.get("hits")
+        if not isinstance(hits, list):
+            hits = []
+            for section in response.get("sections") or []:
+                if isinstance(section, dict):
+                    hits.extend(section.get("hits") or [])
 
         results: Dict[str, str] = {}
-        for hit in search_response["response"]["hits"]:
-            results[hit["result"]["full_title"]] = hit["result"]["id"]
+        for hit in hits:
+            # Skip artists, albums, etc.
+            if not isinstance(hit, dict) or hit.get("type", "song") != "song":
+                continue
+
+            result = hit.get("result")
+            if not isinstance(result, dict):
+                continue
+
+            title = result.get("full_title")
+            url = result.get("url")
+            if isinstance(title, str) and isinstance(url, str) and title and url:
+                results[title] = url
 
         return results
 
@@ -90,21 +175,11 @@ class Genius(LyricsProvider):
         - The lyrics of the song or None if no lyrics were found.
         """
 
-        url = f"https://api.genius.com/songs/{url}"
-        song_response = self.session.get(
-            url,
-            headers=self.headers,
-            timeout=10,
-            proxies=GlobalConfig.get_parameter("proxies"),
-        )
-        url = song_response.json()["response"]["song"]["url"]
-
         soup = None
         counter = 0
         while counter < 4:
             genius_page_response = self.session.get(
                 url,
-                headers=self.headers,
                 timeout=10,
                 proxies=GlobalConfig.get_parameter("proxies"),
             )
