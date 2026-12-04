@@ -181,8 +181,8 @@ def test_page_without_lyrics(site, html):
 
 def test_duplicate_page_is_tried_when_the_first_has_no_lyrics(site):
     pages, requested = site
-    pages[f"{BASE}/Nirvana/Song"] = (200, make_page("Song", lyrics=None))
-    pages[f"{BASE}/Nirvana/Song-1"] = (200, make_page("Song"))
+    pages[f"{BASE}/Nirvana/Song"] = (200, make_page("Song", "Nirvana", None))
+    pages[f"{BASE}/Nirvana/Song-1"] = (200, make_page("Song", "Nirvana"))
 
     assert MusixMatch().get_lyrics("Song", ["Nirvana"]) is not None
     assert requested == [f"{BASE}/Nirvana/Song", f"{BASE}/Nirvana/Song-1"]
@@ -190,9 +190,9 @@ def test_duplicate_page_is_tried_when_the_first_has_no_lyrics(site):
 
 def test_duplicate_page_is_tried_only_once(site):
     pages, requested = site
-    pages[f"{BASE}/Nirvana/Song"] = (200, make_page("Song", lyrics=None))
-    pages[f"{BASE}/Nirvana/Song-1"] = (200, make_page("Song", lyrics=None))
-    pages[f"{BASE}/Nirvana/Song-1-1"] = (200, make_page("Song"))
+    pages[f"{BASE}/Nirvana/Song"] = (200, make_page("Song", "Nirvana", None))
+    pages[f"{BASE}/Nirvana/Song-1"] = (200, make_page("Song", "Nirvana", None))
+    pages[f"{BASE}/Nirvana/Song-1-1"] = (200, make_page("Song", "Nirvana"))
 
     assert MusixMatch().get_lyrics("Song", ["Nirvana"]) is None
     assert requested == [f"{BASE}/Nirvana/Song", f"{BASE}/Nirvana/Song-1"]
@@ -245,10 +245,156 @@ def test_no_artists(site):
         ("Stay", "Stay With Me", False),
         ("Hello", "Hallo", False),
         ("Bohemian Rhapsody", "Don't Stop Me Now - Remastered", False),
+        # A suffix that is not a version makes it a different song
+        ("Song (Reprise)", "Song", False),
+        ("Song", "Song (Interlude)", False),
+        ("Song - Pt. 2", "Song", False),
+        (
+            "Sgt. Pepper's Lonely Hearts Club Band (Reprise)",
+            "Sgt. Pepper's Lonely Hearts Club Band",
+            False,
+        ),
+        ("Song (Reprise) - Remastered 2009", "Song (Reprise)", True),
     ],
 )
 def test_is_same_song(name, page_name, expected):
     assert MusixMatch.is_same_song(name, page_name) is expected
+
+
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("Song - Remastered 2011", "Song"),
+        ("Song (feat. Artist)", "Song"),
+        ("Song (feat. Artist) - Live at Wembley", "Song"),
+        ("Song [Taylor's Version]", "Song"),
+        ("Song (Reprise)", "Song (Reprise)"),
+        ("Song (Reprise) - Mono", "Song (Reprise)"),
+        ("Song - Pt. 2", "Song - Pt. 2"),
+        ("Song (Live Your Life)", "Song (Live Your Life)"),
+        # A name that starts with a bracket is not emptied
+        ("(I Can't Get No) Satisfaction", "(I Can't Get No) Satisfaction"),
+        (
+            "(I Can't Get No) Satisfaction - Mono Version",
+            "(I Can't Get No) Satisfaction",
+        ),
+        ("(Remastered)", "(Remastered)"),
+    ],
+)
+def test_shorten_name(name, expected):
+    assert MusixMatch.shorten_name(name) == expected
+
+
+@pytest.mark.parametrize(
+    "artists, page_artist, expected",
+    [
+        (["Queen"], "Queen", True),
+        (["The Weeknd", "Daft Punk"], "The Weeknd feat. Daft Punk", True),
+        (["Daft Punk", "The Weeknd"], "The Weeknd", True),
+        (["The Beatles"], "Beatles", True),
+        (["Beyoncé"], "Beyonce", True),
+        (["Queen"], "", True),
+        (["A"], "Some Artist", False),
+        (["Nirvana"], "Nirvana UK", True),
+        (["Nirvana"], "Some Artist", False),
+    ],
+)
+def test_is_same_artist(artists, page_artist, expected):
+    assert MusixMatch.is_same_artist(artists, page_artist) is expected
+
+
+def test_reprise_does_not_get_the_lyrics_of_the_original(site):
+    pages, requested = site
+    pages[f"{BASE}/The-Band/Song"] = (200, make_page("Song", "The Band"))
+
+    assert MusixMatch().get_lyrics("Song (Reprise)", ["The Band"]) is None
+    assert requested == [f"{BASE}/The-Band/Song-Reprise"]
+
+
+def test_song_of_another_artist_is_rejected(site):
+    pages, _ = site
+    pages[f"{BASE}/Nirvana/Home"] = (200, make_page("Home", "Some Artist"))
+
+    assert MusixMatch().get_lyrics("Home", ["Nirvana"]) is None
+
+
+def test_other_urls_are_tried_after_a_page_without_lyrics(site):
+    pages, requested = site
+    pages[f"{BASE}/A-feat-B/Song"] = (200, make_page("Song", "A feat. B", None))
+    pages[f"{BASE}/A/Song"] = (200, make_page("Song", "A"))
+
+    assert MusixMatch().get_lyrics("Song", ["A", "B"]) is not None
+    assert requested == [
+        f"{BASE}/A-feat-B/Song",
+        f"{BASE}/A-feat-B/Song-1",
+        f"{BASE}/A/Song",
+    ]
+
+
+def test_duplicate_page_follows_the_redirect(site):
+    pages, requested = site
+    pages[f"{BASE}/Olivia-Rodrigo/Déjà-Vu"] = (
+        200,
+        make_page("deja vu", "Olivia Rodrigo", None),
+        f"{BASE}/Olivia-Rodrigo/deja-vu?utm=1",
+    )
+    pages[f"{BASE}/Olivia-Rodrigo/deja-vu-1"] = (
+        200,
+        make_page("deja vu", "Olivia Rodrigo"),
+    )
+
+    assert MusixMatch().get_lyrics("Déjà Vu", ["Olivia Rodrigo"]) is not None
+    assert requested == [
+        f"{BASE}/Olivia-Rodrigo/Déjà-Vu",
+        f"{BASE}/Olivia-Rodrigo/deja-vu-1",
+    ]
+
+
+def test_block_page_stops_the_search(site):
+    pages, requested = site
+    pages[f"{BASE}/Nobody-feat-No-One/Song"] = (200, "<html>Are you human?</html>")
+
+    provider = MusixMatch()
+
+    with pytest.raises(RuntimeError, match="unexpected page"):
+        provider.get_results("Song", ["Nobody", "No One"])
+
+    assert len(requested) == 1
+
+
+def test_page_that_is_not_a_song_is_skipped(site):
+    pages, requested = site
+    pages[f"{BASE}/A-feat-B/Song"] = (
+        200,
+        '<script id="__NEXT_DATA__">{"props": {"pageProps": {}}}</script>',
+    )
+    pages[f"{BASE}/A/Song"] = (200, make_page("Song", "A"))
+
+    assert MusixMatch().get_lyrics("Song", ["A", "B"]) is not None
+    assert requested == [f"{BASE}/A-feat-B/Song", f"{BASE}/A/Song"]
+
+
+def test_stored_lyrics_are_used_once_and_limited(site, monkeypatch):
+    pages, requested = site
+    monkeypatch.setattr(musixmatch_module, "MAX_STORED_LYRICS", 2)
+
+    provider = MusixMatch()
+    for number in ("One", "Two", "Three"):
+        pages[f"{BASE}/Some-Artist/{number}"] = (200, make_page(number))
+        assert provider.get_results(number, ["Some Artist"])
+
+    # The oldest lyrics were dropped, extract_lyrics downloads that page again
+    assert list(provider._lyrics_by_url) == [
+        f"{BASE}/Some-Artist/Two",
+        f"{BASE}/Some-Artist/Three",
+    ]
+
+    assert provider.extract_lyrics(f"{BASE}/Some-Artist/Three") is not None
+    assert len(requested) == 3
+    assert f"{BASE}/Some-Artist/Three" not in provider._lyrics_by_url
+
+    assert provider.extract_lyrics(f"{BASE}/Some-Artist/Three") is not None
+    assert len(requested) == 4
 
 
 def test_candidate_paths_are_limited():

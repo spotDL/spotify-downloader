@@ -4,6 +4,7 @@ MusixMatch lyrics provider.
 
 import json
 import re
+import threading
 from typing import Any, Dict, List, Optional
 
 import requests
@@ -17,11 +18,32 @@ __all__ = ["MusixMatch"]
 
 LYRICS_URL = "https://www.musixmatch.com/lyrics"
 
-# The most lyrics pages requested for a single song
+# The most lyrics pages guessed for a single song
 MAX_CANDIDATES = 6
 
-# The lowest title similarity (0-100) for a page to count as the requested song
+# The lowest similarity (0-100) for a page to count as the requested song
 MIN_TITLE_RATIO = 85
+MIN_ARTIST_RATIO = 85
+
+# The most lyrics kept for extract_lyrics at one time
+MAX_STORED_LYRICS = 32
+
+# The last " - suffix", "(suffix)" or "[suffix]" of a name.
+# A name is never only a suffix, so a name that starts with a bracket keeps it.
+SUFFIX_REGEX = re.compile(
+    r"^(?P<head>.*\S)"
+    r"(?:\s+-\s+(?P<dash>[^()\[\]]+)|\s*[(\[](?P<bracket>[^()\[\]]*)[)\]])\s*$"
+)
+
+# A suffix that names a version of the song or its featured artists.
+# Other suffixes, like "(Reprise)" or "(Interlude)", name a different song.
+VERSION_REGEX = re.compile(
+    r"^(?:feat|ft|featuring|with|from)\b"
+    r"|^live(?:\s+(?:at|in|from|on)\b|$)|\blive$"
+    r"|\b(?:remaster(?:ed)?|version|edit|mix|mono|stereo|acoustic|demo|deluxe"
+    r"|bonus\s+track|edition|anniversary|soundtrack)\b",
+    re.IGNORECASE,
+)
 
 
 class MusixMatch(LyricsProvider):
@@ -40,8 +62,10 @@ class MusixMatch(LyricsProvider):
 
         super().__init__()
 
-        # url -> lyrics of the pages that get_results has already downloaded
-        self._lyrics_by_url: Dict[str, Optional[str]] = {}
+        # url -> lyrics of the pages that get_results has already downloaded.
+        # The provider is shared by the download threads, hence the lock.
+        self._lyrics_by_url: Dict[str, str] = {}
+        self._lyrics_lock = threading.Lock()
 
     @staticmethod
     def to_vanity(text: str) -> str:
@@ -62,16 +86,27 @@ class MusixMatch(LyricsProvider):
     def shorten_name(name: str) -> str:
         """
         Removes the version and the featured artists from the name of a song.
+        A suffix that makes it a different song is kept.
 
         ### Arguments
         - name: The name of the song.
 
         ### Returns
-        - The name without its suffix.
-          (e.g. "Song - Remastered 2011" and "Song (feat. Artist)" -> "Song")
+        - The name without its version suffixes.
+          (e.g. "Song - Remastered 2011" and "Song (feat. Artist)" -> "Song",
+          but "Song (Reprise)" -> "Song (Reprise)")
         """
 
-        return re.sub(r"\s+-\s.*$|\s*[(\[].*$", "", name)
+        while True:
+            match = SUFFIX_REGEX.match(name)
+            if match is None:
+                return name
+
+            suffix = match.group("dash") or match.group("bracket") or ""
+            if not VERSION_REGEX.search(suffix.strip()):
+                return name
+
+            name = match.group("head")
 
     @staticmethod
     def get_candidate_paths(name: str, artists: List[str]) -> List[str]:
@@ -176,7 +211,50 @@ class MusixMatch(LyricsProvider):
 
         for wanted_name in (name, MusixMatch.shorten_name(name)):
             wanted = slugify(wanted_name)
-            if wanted and ratio(wanted, found) >= MIN_TITLE_RATIO:
+            if not wanted:
+                continue
+
+            if wanted == found:
+                return True
+
+            # One name is the other with more words ("Song" and "Song Reprise").
+            # A long shared start gives a high ratio, but it is another song.
+            if wanted.startswith(f"{found}-") or found.startswith(f"{wanted}-"):
+                continue
+
+            if ratio(wanted, found) >= MIN_TITLE_RATIO:
+                return True
+
+        return False
+
+    @staticmethod
+    def is_same_artist(artists: List[str], page_artist: str) -> bool:
+        """
+        Checks if a lyrics page is by one of the requested artists.
+        Two artists with the same name share the start of their address.
+
+        ### Arguments
+        - artists: The artists of the requested song.
+        - page_artist: The artist on the lyrics page. (e.g. "A feat. B")
+
+        ### Returns
+        - True if the page names one of the artists, or names no artist at all.
+        """
+
+        found = slugify(page_artist)
+        if not found:
+            return True
+
+        wanted_artists = [wanted for wanted in map(slugify, artists) if wanted]
+        if not wanted_artists:
+            return True
+
+        for wanted in wanted_artists:
+            # Compare whole words, "a" is not in "some-artist"
+            if f"-{wanted}-" in f"-{found}-" or f"-{found}-" in f"-{wanted}-":
+                return True
+
+            if ratio(wanted, found) >= MIN_ARTIST_RATIO:
                 return True
 
         return False
@@ -194,8 +272,11 @@ class MusixMatch(LyricsProvider):
         """
 
         # get_results has already downloaded the page
-        if url in self._lyrics_by_url:
-            return self._lyrics_by_url.pop(url)
+        with self._lyrics_lock:
+            stored_lyrics = self._lyrics_by_url.pop(url, None)
+
+        if stored_lyrics is not None:
+            return stored_lyrics
 
         lyrics_resp = requests.get(
             url,
@@ -226,12 +307,18 @@ class MusixMatch(LyricsProvider):
         - A dictionary with the results. (The key is the title and the value is the url.)
         """
 
-        paths = self.get_candidate_paths(name, artists)
-        tried_duplicate = False
+        urls = [
+            f"{LYRICS_URL}/{path}" for path in self.get_candidate_paths(name, artists)
+        ]
+        requested = set()
+        duplicate_urls = set()
 
-        while paths:
-            path = paths.pop(0)
-            page_url = f"{LYRICS_URL}/{path}"
+        while urls:
+            page_url = urls.pop(0)
+            if page_url in requested:
+                continue
+
+            requested.add(page_url)
             page_resp = requests.get(
                 page_url,
                 headers=self.headers,
@@ -248,19 +335,40 @@ class MusixMatch(LyricsProvider):
                     f"Received HTTP {page_resp.status_code} from {page_url}"
                 )
 
+            # Every page of the site has this data. A page without it is
+            # a block or a challenge page, so the other addresses are blocked too.
+            if "__NEXT_DATA__" not in page_resp.text:
+                raise RuntimeError(f"Received an unexpected page from {page_url}")
+
+            requested.add(page_resp.url)
             page = self.parse_page(page_resp.text)
-            if page is None or not self.is_same_song(name, page["name"]):
+            if (
+                page is None
+                or not self.is_same_song(name, page["name"])
+                or not self.is_same_artist(artists, page["artist"])
+            ):
                 continue
 
             if page["lyrics"] is None:
                 # The site can hold the same song twice, with the lyrics only on
-                # the second page. That page has the same address ending in "-1".
-                paths = [] if tried_duplicate else [f"{path}-1"]
-                tried_duplicate = True
+                # the second page. That page has the address of the first one
+                # (the address after any redirect) ending in "-1".
+                if page_url not in duplicate_urls:
+                    final_url = re.split(r"[?#]", page_resp.url)[0].rstrip("/")
+                    duplicate_url = f"{final_url}-1"
+                    duplicate_urls.add(duplicate_url)
+                    urls.insert(0, duplicate_url)
+
                 continue
 
             # Keep the lyrics, so that extract_lyrics doesn't download the page again
-            self._lyrics_by_url[page_resp.url] = page["lyrics"]
+            with self._lyrics_lock:
+                self._lyrics_by_url.pop(page_resp.url, None)
+                self._lyrics_by_url[page_resp.url] = page["lyrics"]
+
+                # Lyrics that extract_lyrics never asked for are dropped, oldest first
+                while len(self._lyrics_by_url) > MAX_STORED_LYRICS:
+                    del self._lyrics_by_url[next(iter(self._lyrics_by_url))]
 
             # The base class scores this key against "{name} - {artists}".
             # The page has been checked above, so use the requested names.
