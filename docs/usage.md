@@ -286,6 +286,7 @@ If you don't want the config to load automatically, change the `load_config` opt
         "azlyrics",
         "musixmatch"
     ],
+    "genius_token": null,
     "playlist_numbering": false,
     "scan_for_songs": false,
     "m3u": null,
@@ -369,6 +370,23 @@ The `output` key supports several variables:
 | `{list-name}` | Name of the playlist | Saved |
 | `{output-ext}` | File extension | mp3 |
 
+### Genius access token
+
+Genius lyrics work out of the box, spotDL doesn't ship with a Genius access token and doesn't need one.
+
+Optionally, you can set your own token. It is only used to search the official Genius API
+if the regular Genius search fails.
+
+1. Create an API client at <https://genius.com/api-clients/new>
+2. Generate a client access token for it
+3. Pass it with `--genius-access-token YOUR_TOKEN`, or set `genius_token` in the config file
+
+```json
+{
+    "genius_token": "YOUR_TOKEN"
+}
+```
+
 ## CLI (Command Line Interface)
 
 ### Command line options
@@ -407,7 +425,7 @@ Main options:
                         The lyrics provider to use. You can provide more than one for fallback. Synced lyrics might not work correctly with some music players. For such cases it's better
                         to use `--generate-lrc` option.
   --genius-access-token GENIUS_TOKEN
-                        Lets you choose your own Genius access token.
+                        Your own Genius API access token. Optional, Genius lyrics work without it. It is only used to search the official Genius API if the regular Genius search fails.
   --config              Use the config file to download songs. It's located under C:\Users\user\.spotdl\config.json or ~/.spotdl/config.json under linux
   --search-query SEARCH_QUERY
                         The search query to use, available variables: {title}, {artists}, {artist}, {album}, {album-artist}, {genre}, {disc-number}, {disc-count}, {duration}, {year},

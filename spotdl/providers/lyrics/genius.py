@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 # Search used by the genius.com website, needs no access token.
 PUBLIC_SEARCH_URL = "https://genius.com/api/search/song"
-# Official API, needs an access token and is rate limited per token.
+# Official API, needs the user's own access token and is rate limited per token.
 API_SEARCH_URL = "https://api.genius.com/search"
 
 
@@ -26,9 +26,13 @@ class Genius(LyricsProvider):
     Genius lyrics provider class.
     """
 
-    def __init__(self, access_token: str):
+    def __init__(self, access_token: Optional[str] = None):
         """
         Init the lyrics provider search and set headers.
+
+        ### Arguments
+        - access_token: Genius API access token of the user. Optional, it's
+          only used to search the official API if the website search fails.
         """
 
         super().__init__()
@@ -53,9 +57,9 @@ class Genius(LyricsProvider):
         - A dictionary with the results. (The key is the title and the value is the url.)
 
         ### Notes
-        - The website search is tried first, since the default access token
-          is shared by all spotDL users and is nearly always rate limited.
-          The official API is only used if the website search fails.
+        - The website search is used first, it needs no access token.
+          The official API is only used if the website search fails and
+          the user has set their own access token.
         """
 
         artists_str = ", ".join(artists)

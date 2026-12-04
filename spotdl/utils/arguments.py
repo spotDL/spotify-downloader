@@ -131,7 +131,11 @@ def parse_main_options(parser: _ArgumentGroup):
     parser.add_argument(
         "--genius-access-token",
         dest="genius_token",
-        help="Lets you choose your own Genius access token.",
+        help=(
+            "Your own Genius API access token. Optional, Genius lyrics work without it. "
+            "It is only used to search the official Genius API if the regular "
+            "Genius search fails."
+        ),
     )
 
     # Add config argument

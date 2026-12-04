@@ -9,7 +9,7 @@ lyrics = "[Verse 1]\nMore than lovers\nDestined to find one another\nLike lightn
 
 @pytest.mark.vcr()
 def test_get_genius_lyrics():
-    genius = Genius("alXXDbPZtK1m2RrZ8I4k2Hn8Ahsd0Gh_o076HYvcdlBvmc0ULL1H8Z8xRlew5qaG")
+    genius = Genius()
 
     result = genius.get_lyrics("Linked", ["Jim Yosef"])
 
@@ -196,3 +196,16 @@ def test_extract_lyrics_scrapes_song_page_without_token(mocker):
     genius.session.get.assert_called_once()
     assert genius.session.get.call_args.args[0] == SONG_URL
     assert "authorization" not in _sent_headers(genius.session)[0]
+
+
+@pytest.mark.parametrize("access_token", [None, ""])
+def test_get_results_raises_website_error_without_token(mocker, access_token):
+    genius = Genius(access_token)
+    mocker.patch.object(
+        genius.session, "get", return_value=_response(mocker, status_code=403)
+    )
+
+    with pytest.raises(RuntimeError, match="HTTP 403"):
+        genius.get_results("Linked", ["Jim Yosef"])
+
+    genius.session.get.assert_called_once()
