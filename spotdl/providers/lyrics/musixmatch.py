@@ -97,16 +97,17 @@ class MusixMatch(LyricsProvider):
           but "Song (Reprise)" -> "Song (Reprise)")
         """
 
+        short_name = name
         while True:
-            match = SUFFIX_REGEX.match(name)
+            match = SUFFIX_REGEX.match(short_name)
             if match is None:
-                return name
+                return short_name
 
             suffix = match.group("dash") or match.group("bracket") or ""
             if not VERSION_REGEX.search(suffix.strip()):
-                return name
+                return short_name
 
-            name = match.group("head")
+            short_name = match.group("head")
 
     @staticmethod
     def get_candidate_paths(name: str, artists: List[str]) -> List[str]:
