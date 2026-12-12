@@ -636,7 +636,7 @@ def gather_known_songs(output: str, output_format: str) -> Dict[str, List[Path]]
     return known_songs
 
 
-def create_ytm_album(url: str, fetch_songs: bool = True) -> Album:
+def create_ytm_album(url: str, fetch_songs: bool = True) -> SongList:
     """
     Creates a list of Song objects from an album query.
 
@@ -650,9 +650,8 @@ def create_ytm_album(url: str, fetch_songs: bool = True) -> Album:
     if "?list=" not in url or not url.startswith("https://music.youtube.com/"):
         raise ValueError(f"Invalid album url: {url}")
 
-    browse_id = get_ytm_client().get_album_browse_id(
-        url.split("?list=")[1].split("&")[0]
-    )
+    playlist_id = url.split("?list=")[1].split("&")[0]
+    browse_id = get_ytm_client().get_album_browse_id(playlist_id)
     if browse_id is None:
         raise ValueError(f"Invalid album url: {url}")
 
@@ -660,6 +659,14 @@ def create_ytm_album(url: str, fetch_songs: bool = True) -> Album:
 
     if album is None:
         raise ValueError(f"Couldn't fetch album: {url}")
+
+    # YouTube also uses the `OLAK5uy_` prefix for auto-generated playlists
+    # (for example "Top songs"). `get_album_browse_id()` can resolve such a
+    # playlist to an unrelated album, so only treat the url as an album when
+    # the resolved album actually points back to the requested playlist.
+    album_playlist_id = album.get("audioPlaylistId")
+    if album_playlist_id is not None and album_playlist_id != playlist_id:
+        return create_ytm_playlist(url, fetch_songs=fetch_songs)
 
     metadata = {
         "artist": album["artists"][0]["name"],

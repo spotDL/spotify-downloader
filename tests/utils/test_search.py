@@ -107,3 +107,98 @@ def test_get_simple_songs_skips_missing_video_details(monkeypatch):
     songs = get_simple_songs(["https://music.youtube.com/watch?v=dQw4w9WgXcQ"])
 
     assert songs == []
+
+
+def test_get_simple_songs_ytm_olak5uy_playlist(monkeypatch):
+    """OLAK5uy_ ids can point to auto-generated playlists, not just albums."""
+
+    playlist_id = "OLAK5uy_fakeTopSongs"
+    album_tracks = [
+        {
+            "title": "Unrelated Single",
+            "artists": [{"name": "Unrelated Artist"}],
+            "duration_seconds": 180,
+            "videoId": "album_video",
+        }
+    ]
+    playlist_tracks = [
+        {
+            "videoId": f"video_{index}",
+            "isAvailable": True,
+            "title": f"Playlist Song {index}",
+            "artists": [{"name": "Playlist Artist"}],
+            "album": {"name": "Playlist Album"},
+            "duration_seconds": 200,
+            "isExplicit": False,
+        }
+        for index in range(3)
+    ]
+
+    class FakeYTMClient:
+        def get_album_browse_id(self, query):
+            return "MPREb_unrelatedAlbum"
+
+        def get_album(self, browse_id):
+            return {
+                "title": "Unrelated Single",
+                "artists": [{"name": "Unrelated Artist"}],
+                # The resolved album is not the requested playlist.
+                "audioPlaylistId": "OLAK5uy_someOtherAlbum",
+                "tracks": album_tracks,
+            }
+
+        def get_playlist(self, query, limit=None):
+            return {
+                "title": "Top songs",
+                "description": None,
+                "author": {"id": "UC_author", "name": "Playlist Artist"},
+                "thumbnails": [{"url": "https://example.com/cover.jpg"}],
+                "tracks": playlist_tracks,
+            }
+
+    monkeypatch.setattr("spotdl.utils.search.get_ytm_client", lambda: FakeYTMClient())
+
+    songs = get_simple_songs([f"https://music.youtube.com/playlist?list={playlist_id}"])
+
+    assert [song.name for song in songs] == [
+        "Playlist Song 0",
+        "Playlist Song 1",
+        "Playlist Song 2",
+    ]
+    assert all(song.download_url for song in songs)
+
+
+def test_get_simple_songs_ytm_olak5uy_album(monkeypatch):
+    """A real album must still be parsed as an album."""
+
+    playlist_id = "OLAK5uy_fakeAlbum"
+
+    class FakeYTMClient:
+        def get_album_browse_id(self, query):
+            return "MPREb_fakeAlbum"
+
+        def get_album(self, browse_id):
+            return {
+                "title": "Fake Album",
+                "artists": [{"name": "Fake Artist"}],
+                "audioPlaylistId": playlist_id,
+                "tracks": [
+                    {
+                        "title": f"Album Song {index}",
+                        "artists": [{"name": "Fake Artist"}],
+                        "duration_seconds": 200,
+                        "videoId": f"album_video_{index}",
+                    }
+                    for index in range(2)
+                ],
+            }
+
+        def get_playlist(self, query, limit=None):
+            raise AssertionError("albums must not be fetched as playlists")
+
+    monkeypatch.setattr("spotdl.utils.search.get_ytm_client", lambda: FakeYTMClient())
+
+    songs = get_simple_songs([f"https://music.youtube.com/playlist?list={playlist_id}"])
+
+    assert [song.name for song in songs] == ["Album Song 0", "Album Song 1"]
+    assert all(song.download_url for song in songs)
