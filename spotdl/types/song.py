@@ -62,6 +62,8 @@ class Song:
     list_length: Optional[int] = None
     artist_id: Optional[str] = None
     album_type: Optional[str] = None
+    date_added: Optional[str] = None
+    source_type: Optional[str] = "track"
 
     @classmethod
     def from_url(cls, url: str) -> "Song":
@@ -318,7 +320,15 @@ class SongList:
         urls = [song.url for song in songs]
 
         if fetch_songs:
-            songs = [Song.from_url(song.url) for song in songs]
+                original_songs = songs
+                songs = []
+
+                for original_song in original_songs:
+                    new_song = Song.from_url(original_song.url)
+
+                    new_song.date_added = original_song.date_added
+
+                    songs.append(new_song)
 
         return cls(**metadata, urls=urls, songs=songs)
 

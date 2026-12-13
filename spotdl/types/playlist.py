@@ -141,6 +141,7 @@ class Playlist(SongList):
                     else None
                 ),
                 list_position=track_no + 1,
+                date_added=track.get("added_at"),
             )
 
             songs.append(song)
