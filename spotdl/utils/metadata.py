@@ -35,11 +35,12 @@ from mutagen.id3._frames import (
     TRCK,
     TSRC,
     TYER,
+    TXXX,
     USLT,
     WOAS,
 )
 from mutagen.id3._specs import Encoding
-from mutagen.mp4 import MP4Cover
+from mutagen.mp4 import MP4Cover, MP4FreeForm
 from mutagen.wave import WAVE
 
 from spotdl.types.song import Song
@@ -226,15 +227,22 @@ def embed_metadata(
         audio_file["tracknumber"] = str(song.track_number)
         audio_file["woas"] = song.url
         audio_file["isrc"] = song.isrc
+        if song.date_added:
+            audio_file["DateAdded"] = song.date_added
     elif encoding == "m4a":
         audio_file[tag_preset["discnumber"]] = [(song.disc_number, song.disc_count)]
         audio_file[tag_preset["tracknumber"]] = [(song.track_number, song.tracks_count)]
         audio_file[tag_preset["explicit"]] = (4 if song.explicit is True else 2,)
         audio_file[tag_preset["woas"]] = song.url.encode("utf-8")
+        if song.date_added:
+            audio_file["----:com.apple.iTunes:DateAdded"] = [
+                MP4FreeForm(song.date_added.encode("utf-8"))
+        ]
     elif encoding == "mp3":
         audio_file["tracknumber"] = f"{str(song.track_number)}/{str(song.tracks_count)}"
         audio_file["discnumber"] = f"{str(song.disc_number)}/{str(song.disc_count)}"
         audio_file["isrc"] = song.isrc
+        # Embed playlist addition date for Vorbis-based formats
 
     # Mp3 specific encoding
     if encoding == "mp3":
@@ -246,6 +254,16 @@ def embed_metadata(
         audio_file = ID3(str(output_file.resolve()))
 
         audio_file.add(WOAS(encoding=3, url=song.url))
+
+        # Embed Spotify playlist addition date
+        if song.date_added:
+            audio_file.add(
+                TXXX(
+                    encoding=3,
+                    desc="DateAdded",
+                    text=song.date_added,
+                )
+            )
 
         if song.download_url:
             audio_file.add(COMM(encoding=3, text=song.download_url))

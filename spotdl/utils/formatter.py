@@ -60,7 +60,17 @@ VARS = [
     "{list-position}",
     "{list-name}",
     "{output-ext}",
+    "date_added",
 ]
+
+# Different output templates depending on the Spotify source
+TEMPLATES_BY_TYPE = {
+    "track": "{title} . {album} - {artist}.{output-ext}",
+#   "video": "{title} . {album} - {artist}.{output-ext}",
+    "album": "{album} {album.date} - {album-artist}/{track-number}.{title} - {album}.{output-ext}",
+    "playlist": "{list-name}/{list-position}.{title} . {artists} - {list-title} ({date_added:%Y-%m-%d}).{output-ext}",
+#   "saved": "{title} . {album} - {artist}.{output-ext}",
+}
 
 KKS = pykakasi.kakasi()
 
@@ -248,6 +258,7 @@ def format_query(
         "{list-name}": song.list_name,
         "{list-position}": str(song.list_position).zfill(len(str(song.list_length))),
         "{list-length}": song.list_length,
+        "{date_added}": song.date_added if song.date_added else "",
     }
 
     if santitize:
@@ -301,6 +312,7 @@ def create_file_name(
     restrict: Optional[str] = None,
     short: bool = False,
     file_name_length: Optional[int] = None,
+    apply_source_template: bool = True,
 ) -> Path:
     """
     Create the file name for the song, by replacing template variables with the actual values.
@@ -316,6 +328,12 @@ def create_file_name(
     ### Returns
     - the formatted string as a Path object
     """
+
+    if apply_source_template:
+        template = TEMPLATES_BY_TYPE.get(
+            song.source_type or "track",
+            template
+        )
 
     temp_song = copy.deepcopy(song)
 
@@ -430,6 +448,7 @@ def create_file_name(
             restrict=restrict,
             short=True,
             file_name_length=length_limit,
+            apply_source_template=False,
         )
 
     return new_file

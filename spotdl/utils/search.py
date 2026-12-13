@@ -310,6 +310,9 @@ def get_simple_songs(
 
         for index, song in enumerate(song_list.songs):
             song_data = song.json
+
+            song_data["source_type"] = song_list.__class__.__name__.lower()
+
             song_data["list_name"] = song_list.name
             song_data["list_url"] = song_list.url
             song_data["list_position"] = song.list_position
