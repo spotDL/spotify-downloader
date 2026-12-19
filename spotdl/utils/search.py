@@ -103,17 +103,30 @@ def parse_query(
         playlist_retain_track_cover=playlist_retain_track_cover,
     )
 
-    results = []
+    # Keep the position of every song so the returned list stays in the
+    # same order as the query, no matter in which order the threads finish.
+    results: List[Optional[Song]] = [None] * len(songs)
+    failed_indexes: set[int] = set()
     with concurrent.futures.ThreadPoolExecutor(max_workers=threads) as executor:
-        future_to_song = {executor.submit(reinit_song, song): song for song in songs}
-        for future in concurrent.futures.as_completed(future_to_song):
-            song = future_to_song[future]
+        future_to_index = {
+            executor.submit(reinit_song, song): index
+            for index, song in enumerate(songs)
+        }
+        for future in concurrent.futures.as_completed(future_to_index):
+            index = future_to_index[future]
             try:
-                results.append(future.result())
+                results[index] = future.result()
             except Exception as exc:
-                logger.error("%s generated an exception: %s", song.display_name, exc)
+                failed_indexes.add(index)
+                logger.error(
+                    "%s generated an exception: %s",
+                    songs[index].display_name,
+                    exc,
+                )
 
-    return results
+    return [
+        song for index, song in enumerate(results) if index not in failed_indexes
+    ]
 
 
 def get_simple_songs(
