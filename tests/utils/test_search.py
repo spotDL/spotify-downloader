@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from spotdl.types.saved import SavedError
@@ -95,6 +97,75 @@ def test_create_empty_song():
 def test_get_simple_songs():
     songs = get_simple_songs(QUERY)
     assert len(songs) > 1
+
+
+def test_parse_query_preserves_input_order(monkeypatch):
+    """Songs must be returned in playlist order, not in thread completion order.
+
+    Regression test for the non-deterministic order of the sync file and the
+    generated m3u playlist (re-initialization used to be appended as the
+    thread pool finished).
+    """
+
+    songs = [
+        Song.from_missing_data(
+            name=f"song-{index}", url=f"https://open.spotify.com/track/{index}"
+        )
+        for index in range(8)
+    ]
+
+    monkeypatch.setattr(
+        "spotdl.utils.search.get_simple_songs", lambda *args, **kwargs: songs
+    )
+
+    def fake_reinit_song(song):
+        # Finish in reverse order, so completion order != input order
+        time.sleep((len(songs) - int(song.name.split("-")[1])) * 0.01)
+        return song
+
+    monkeypatch.setattr("spotdl.utils.search.reinit_song", fake_reinit_song)
+
+    result = parse_query(["https://open.spotify.com/playlist/1"], threads=len(songs))
+
+    assert [song.url for song in result] == [song.url for song in songs]
+
+
+def test_parse_query_skips_failed_songs_and_keeps_order(monkeypatch):
+    """A failed song is dropped without shifting the remaining songs.
+
+    A song whose re-initialization raises is skipped, while a song that the
+    API resolves to `None` keeps its slot in the result.
+    """
+
+    songs = [
+        Song.from_missing_data(
+            name=f"song-{index}", url=f"https://open.spotify.com/track/{index}"
+        )
+        for index in range(8)
+    ]
+
+    monkeypatch.setattr(
+        "spotdl.utils.search.get_simple_songs", lambda *args, **kwargs: songs
+    )
+
+    def fake_reinit_song(song):
+        index = int(song.name.split("-")[1])
+        if index == 3:
+            raise RuntimeError("spotify request failed")
+        if index == 5:
+            return None
+        return song
+
+    monkeypatch.setattr("spotdl.utils.search.reinit_song", fake_reinit_song)
+
+    result = parse_query(["https://open.spotify.com/playlist/1"], threads=4)
+
+    expected = [
+        song.url if index not in (3, 5) else None
+        for index, song in enumerate(songs)
+        if index != 3
+    ]
+    assert [song.url if song is not None else None for song in result] == expected
 
 
 def test_get_simple_songs_skips_missing_video_details(monkeypatch):
