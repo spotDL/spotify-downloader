@@ -1,0 +1,117 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Void Spotify Downloader</title>
+<style>
+*{box-sizing:border-box}body{background:#080809;color:#f5f4f5;font:15px 'Segoe UI',sans-serif;margin:0;color-scheme:dark}
+main,header{width:min(100% - 36px,1000px);margin:auto}header,.row,nav,article{display:flex;align-items:center;gap:12px}
+header{height:84px;border-bottom:1px solid #28282b;justify-content:space-between}
+strong{letter-spacing:4px;font:900 19px Arial;letter-spacing:4px}svg{vertical-align:middle}
+button,select,textarea{font:inherit;color:inherit;background:#18181b;border:1px solid #343437;border-radius:9px;padding:12px 17px}
+button,select{cursor:pointer;font-weight:600}button:hover,select:hover{background:#29292e}button:focus-visible,textarea:focus,select:focus{outline:2px solid #ff433e}
+.hero{position:relative;isolation:isolate;overflow:hidden;padding:55px 0 76px;background:radial-gradient(ellipse at 80% 90%,#700a0a70,transparent 52%)}
+.disc{position:absolute;right:4%;top:25px;z-index:-1;width:36%;aspect-ratio:1;border:2px solid #555;border-radius:50%;background:radial-gradient(circle,#080809 2%,#a50806 2.4%,#f3261e 19%,#900 19.4%,#111 20%,transparent 23%),repeating-radial-gradient(circle,#0005 0 1px,#ffffff0c 2px,transparent 3px),conic-gradient(from 32deg,#080808,#38383a,#111 15%,#080808 28%,#646466 37%,#111 45%,#080808,#464646,#111 65%,#080808 78%,#777 87%,#111 95%,#080808);box-shadow:0 0 55px #f0060638}
+small{font:700 12px monospace;letter-spacing:2px;color:#ff534c}h1{font:900 clamp(36px,6vw,69px)/1 Arial;letter-spacing:-.062em;margin:14px 0}p{color:#aaaab2;margin:8px 0;line-height:1.5}
+section{position:relative;margin-top:-42px;background:#111113;padding:24px;border:1px solid #313134;border-radius:16px;box-shadow:0 14px 40px #0005}
+textarea{display:block;width:100%;margin:12px 0 18px;resize:vertical;background:#09090b;line-height:1.6;padding-right:84px}
+#paste{position:absolute;right:36px;top:66px;font-size:13px;padding:7px 12px}
+#add{margin-left:auto;background:#e10600;color:white;border-color:#ff382e;padding-inline:26px}#add:hover{background:#fa211a}
+nav{margin:32px 0 0;border-bottom:1px solid #303034}nav button{background:none;border:0;border-radius:0;padding:14px 4px;color:#9999a2}nav button[aria-selected=true]{color:white;border-bottom:2px solid #ff261e}
+#clear{margin-left:auto;font-size:13px}#empty{text-align:center;padding:42px 0}#bars{display:flex;align-items:center;justify-content:center;height:46px;gap:4px;margin-bottom:14px}i{width:4px;background:#e72a25;border-radius:3px}
+article{padding:18px 0;border-bottom:1px solid #29292c;flex-wrap:wrap}article div{flex:1;min-width:130px;overflow-wrap:anywhere}article p{font-size:13px}a{color:white}#error,.Failed{color:#ff736d}.Finished{color:#74dcad}
+@media(max-width:700px){.disc{right:-18%;opacity:.55;width:60%}.hero{padding:45px 0 62px}.hero p{max-width:65%}section{padding:16px}#paste{right:25px;top:59px}.row{flex-wrap:wrap}#add{width:100%}header button{font-size:12px;padding:10px}strong{font-size:15px;letter-spacing:2px}nav{gap:8px}}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes beat{to{transform:scaleY(.32);opacity:.55}}
+@keyframes scan{from{transform:translateX(-105%)}to{transform:translateX(340%)}}
+@keyframes glow{to{box-shadow:0 0 65px #f0060666}}
+@keyframes pulse{50%{opacity:.5}}
+@media(prefers-reduced-motion:no-preference){
+header,.hero small,h1,.hero p,section,nav,#empty,article,#error:not(:empty){animation:rise .48s ease-out backwards}
+.hero small{display:inline-block}h1{animation-delay:.08s}.hero p{animation-delay:.14s}
+section{animation-delay:.2s}nav{animation-delay:.26s}#empty{animation-delay:.32s}
+.disc{animation:spin 26s linear infinite,glow 3s ease-in-out infinite alternate}
+.disc:after{content:"";position:absolute;width:5%;height:1.5%;background:#fff9;left:55%;top:44%;border-radius:5px}
+body.busy .disc{animation-duration:6s,1s}
+i{animation:beat .78s ease-in-out infinite alternate}
+i:nth-child(2n){animation-duration:.54s;animation-delay:-.4s}
+i:nth-child(3n){animation-duration:.91s;animation-delay:-.8s}
+button,select,section,textarea{transition:transform .2s,background .2s,border-color .2s,box-shadow .2s}
+button:hover{transform:translateY(-2px)}button:active{transform:scale(.96)}
+#add:hover{box-shadow:0 5px 25px #e1060055}
+section:focus-within{border-color:#a82a26;box-shadow:0 8px 38px #e106001a}
+article:has(.Running){position:relative;overflow:hidden;animation:none}
+article:has(.Running):after{content:"";position:absolute;bottom:0;width:30%;height:2px;background:linear-gradient(90deg,transparent,#ff352e,transparent);animation:scan 2s linear infinite}
+.Running{color:#ff635e;animation:pulse 1.4s ease-in-out infinite}
+}
+</style>
+<link rel="icon" href="/favicon.ico">
+<header><strong><svg width="38" height="32" viewBox="0 0 40 32"><path fill="#e10600" d="M0 1h10l10 18L30 1h10L20 32zM15 1h10l-5 9z"/></svg> THE VOID</strong><button id="folder">↗ Open folder</button></header>
+<main><div class="hero"><div class="disc"></div><small>SPOTIFY DOWNLOADER</small><h1>Download music<span style="color:#e10600">.</span></h1><p>Add tracks, albums or playlists from Spotify.</p></div>
+<section><label for="links"><b>Spotify links</b></label><textarea id="links" rows="3" placeholder="Paste one Spotify link per line"></textarea><button id="paste">Paste</button>
+<div class="row"><label for="fmt">Audio format</label><select id="fmt"><option>MP3<option>M4A<option>FLAC<option>OPUS<option>OGG<option>WAV</select><button id="add">↓ &nbsp; Add to queue</button></div>
+<div id="error" role="alert"></div></section>
+<nav><button id="queue" aria-selected="true">Queue</button><button id="historyTab">History</button><button hidden id="clear">Clear history</button></nav>
+<div id="empty"><div id="bars"></div><b id="headline">Your queue is empty</b><p id="hint">Add a Spotify link above to get started.</p></div><div id="list"></div></main>
+<script>
+const $=id=>document.getElementById(id)
+let past=false,jobs=[],previous=''
+for(const h of [7,15,24,12,34,44,19,29,14,21,9]){
+ const bar=document.createElement('i');bar.style.height=h+'px';$('bars').append(bar)
+}
+$('fmt').value=localStorage.format||'MP3'
+$('fmt').onchange=()=>localStorage.format=$('fmt').value
+function render(){
+ document.body.classList.toggle('busy',jobs.some(j=>j.state==='Running'))
+ const active=jobs.filter(j=>['Queued','Running'].includes(j.state)).reverse()
+ const rows=past?jobs.filter(j=>!active.includes(j)):active
+ $('queue').textContent='Queue · '+active.length
+ $('queue').setAttribute('aria-selected',!past)
+ $('historyTab').setAttribute('aria-selected',past)
+ $('clear').hidden=!past||!rows.length
+ $('empty').hidden=!!rows.length
+ $('headline').textContent=past?'No download history':'Your queue is empty'
+ $('hint').textContent=past?'Finished and failed jobs will appear here.':'Add a Spotify link above to get started.'
+ $('list').replaceChildren()
+ for(const j of rows){
+  const row=document.createElement('article')
+  row.innerHTML='<small></small><div><a target="_blank" rel="noreferrer"></a><p></p></div><b></b>'
+  row.querySelector('small').textContent=j.format.toUpperCase()
+  const a=row.querySelector('a');a.href=j.link;a.textContent=j.link.split('/').slice(-2).join(' · ')
+  row.querySelector('p').textContent=j.detail
+  const b=row.querySelector('b');b.textContent=b.className=j.state
+  if(past||j.state==='Queued'){
+   const btn=document.createElement('button');btn.textContent=past?'Retry':'Remove'
+   btn.onclick=()=>past?submit(j.link,j.format):post('remove',{id:j.id});row.append(btn)
+  }
+  $('list').append(row)
+ }
+}
+async function refresh(){
+ try{
+ const response=await fetch('/jobs',{cache:'no-store'})
+ const data=await response.json()
+ if(previous!==JSON.stringify(data)){jobs=data;previous=JSON.stringify(data);render()}
+ if($('error').textContent==='Server offline')$('error').textContent=''
+ }catch{$('error').textContent='Server offline'}
+}
+async function post(action,data={}){
+ $('error').textContent=''
+ try{
+ const r=await fetch('/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Void':'1'},body:JSON.stringify(data)})
+ if(!r.ok)throw Error((await r.json()).detail)
+ const result=await r.json();await refresh();return result
+ }catch(e){$('error').textContent=e.message}
+}
+async function submit(links,format,clear=false){
+ const n=await post('add',{links,format})
+ if(n){if(clear)$('links').value='';past=false;render()}
+ if(n===0)$('error').textContent='Already in the queue.'
+}
+$('add').onclick=()=>submit($('links').value,$('fmt').value.toLowerCase(),true)
+$('queue').onclick=()=>{past=false;render()}
+$('historyTab').onclick=()=>{past=true;render()}
+$('clear').onclick=()=>{if(confirm('Clear download history? Music files will stay in place.'))post('clear')}
+$('folder').onclick=()=>post('folder')
+$('paste').onclick=async()=>{try{$('links').value=($('links').value.trim()+'\n'+await navigator.clipboard.readText()).trim()}catch{$('links').focus();$('error').textContent='Use Ctrl+V to paste.'}}
+refresh();setInterval(refresh,1500)
+</script></html>
+

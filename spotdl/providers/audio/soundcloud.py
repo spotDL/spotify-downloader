@@ -3,6 +3,7 @@ SoundCloud module for downloading and searching songs.
 """
 
 import logging
+import os
 import re
 from itertools import islice
 from typing import Any, Dict, List
@@ -65,15 +66,16 @@ class SoundCloud(AudioProvider):
                 continue
 
             # Ignore results that are not playable
-            if "/preview/" in result.media.transcodings[0].url:
+            if not result.media or not result.media.transcodings or "/preview/" in result.media.transcodings[0].url:
                 continue
 
-            album = self.client.get_track_albums(result.id)
-
-            try:
-                album_name = next(album).title
-            except StopIteration:
-                album_name = None
+            album_name = None
+            if not os.getenv("SPOTDL_DESKTOP_TEMP"):
+                album = self.client.get_track_albums(result.id)
+                try:
+                    album_name = next(album).title
+                except StopIteration:
+                    pass
 
             simplified_results.append(
                 Result(

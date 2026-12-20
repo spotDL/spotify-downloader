@@ -6,6 +6,7 @@ import asyncio
 import datetime
 import json
 import logging
+import os
 import re
 import shutil
 import sys
@@ -27,9 +28,11 @@ from spotdl.providers.audio import (
     YouTubeMusic,
 )
 from spotdl.providers.lyrics import AzLyrics, Genius, LyricsProvider, MusixMatch, Synced
+from spotdl.download.desktop_sources import fetch_audio
 from spotdl.types.options import DownloaderOptionalOptions, DownloaderOptions
 from spotdl.types.song import Song
 from spotdl.utils.archive import Archive
+from spotdl.utils.desktop_library import checkpoint
 from spotdl.utils.config import (
     DOWNLOADER_OPTIONS,
     GlobalConfig,
@@ -197,7 +200,10 @@ class Downloader:
 
         # Initialize audio providers
         self.audio_providers: List[AudioProvider] = []
-        for audio_provider in self.settings["audio_providers"]:
+        # The desktop worker opens each provider lazily so a failed startup
+        # cannot take down the other sources.
+        configured = [] if os.getenv("SPOTDL_DESKTOP_TEMP") else self.settings["audio_providers"]
+        for audio_provider in configured:
             audio_class = AUDIO_PROVIDERS.get(audio_provider)
             if audio_class is None:
                 raise DownloaderError(f"Invalid audio provider: {audio_provider}")
@@ -473,6 +479,16 @@ class Downloader:
             self.errors.append(f"Song is missing required fields: {song.display_name}")
             return song, None
 
+        # Check the collection's Spotify ID before expensive per-track lookups.
+        original_id = song.song_id
+        if os.environ.get("SPOTDL_DESKTOP_LIBRARY") and self.settings["overwrite"] == "skip":
+            saved = checkpoint(original_id, self.settings["format"])
+            if saved:
+                tracker = self.progress_handler.get_new_tracker(song)
+                tracker.notify_download_skip()
+                tracker.set_path(str(saved))
+                return song, saved
+
         # Reinitialize the song object if it's missing metadata
         # Or if we are fetching albums
         if (
@@ -532,6 +548,8 @@ class Downloader:
 
             # Checking if file already exists in all subfolders of output directory
             file_exists = output_file.exists() or dup_song_paths
+            if os.environ.get("SPOTDL_DESKTOP_LIBRARY") and output_file.is_file():
+                file_exists = output_file.stat().st_size > 0
             if not self.settings["scan_for_songs"]:
                 for file_extension in self.scan_formats:
                     ext_path = output_file.with_suffix(f".{file_extension}")
@@ -568,6 +586,7 @@ class Downloader:
                     "(duplicate)" if dup_song_paths else "",
                 )
 
+                checkpoint(original_id, self.settings["format"], output_file)
                 display_progress_tracker.notify_download_skip()
                 return song, output_file
 
@@ -680,46 +699,38 @@ class Downloader:
 
             # Create the output directory if it doesn't exist
             output_file.parent.mkdir(parents=True, exist_ok=True)
+            destination = output_file
+            if folder := os.environ.get("SPOTDL_DESKTOP_TEMP"):
+                # Keep incomplete conversion and tagging out of the library.
+                output_file = Path(folder) / "staging" / song.song_id / destination.name
+                output_file.parent.mkdir(parents=True, exist_ok=True)
 
-            # Initialize audio downloader
-            audio_downloader: Union[AudioProvider, Piped]
-            if self.settings["audio_providers"][0] == "piped":
-                audio_downloader = Piped(
-                    output_format=self.settings["format"],
-                    cookie_file=self.settings["cookie_file"],
-                    search_query=self.settings["search_query"],
-                    filter_results=self.settings["filter_results"],
-                    yt_dlp_args=self.settings["yt_dlp_args"],
-                )
-            else:
-                audio_downloader = AudioProvider(
-                    output_format=self.settings["format"],
-                    cookie_file=self.settings["cookie_file"],
-                    search_query=self.settings["search_query"],
-                    filter_results=self.settings["filter_results"],
-                    yt_dlp_args=self.settings["yt_dlp_args"],
-                )
-
-            # Add progress hook to the audio provider
-            audio_downloader.audio_handler.add_progress_hook(
-                display_progress_tracker.yt_dlp_progress_hook
+            options = dict(
+                output_format=self.settings["format"],
+                cookie_file=self.settings["cookie_file"],
+                search_query=self.settings["search_query"],
+                filter_results=self.settings["filter_results"],
+                yt_dlp_args=self.settings["yt_dlp_args"],
             )
-
-            if song.download_url is None:
-                display_progress_tracker.notify_searching()
-                download_url = await loop.run_in_executor(None, self.search, song)
+            if os.getenv("SPOTDL_DESKTOP_TEMP"):
+                audio_downloader, download_url, download_info = await fetch_audio(
+                    song, display_progress_tracker, AUDIO_PROVIDERS, options, AudioProvider,
+                    self.settings["only_verified_results"],
+                )
             else:
+                factory = Piped if self.settings["audio_providers"][0] == "piped" else AudioProvider
+                audio_downloader = factory(**options)
+                audio_downloader.audio_handler.add_progress_hook(
+                    display_progress_tracker.yt_dlp_progress_hook
+                )
                 download_url = song.download_url
-
-            display_progress_tracker.notify_getting_meta()
-
-            logger.debug("Downloading %s using %s", song.display_name, download_url)
-            download_info = await loop.run_in_executor(
-                None,
-                lambda: audio_downloader.get_download_metadata(
-                    download_url, download=True
-                ),
-            )
+                if download_url is None:
+                    display_progress_tracker.notify_searching()
+                    download_url = await loop.run_in_executor(None, self.search, song)
+                display_progress_tracker.notify_getting_meta()
+                download_info = await loop.run_in_executor(
+                    None, lambda: audio_downloader.get_download_metadata(download_url, download=True)
+                )
 
             if download_info is None:
                 logger.debug(
@@ -881,6 +892,13 @@ class Downloader:
             if self.settings["generate_lrc"]:
                 await loop.run_in_executor(None, generate_lrc, song, output_file)
 
+            if output_file != destination:
+                if destination.is_file() and not destination.stat().st_size:
+                    output_file.replace(destination)
+                else:
+                    output_file.rename(destination)
+                output_file = destination
+            checkpoint(original_id, self.settings["format"], output_file)
             display_progress_tracker.notify_complete()
             display_progress_tracker.set_path(str(output_file))
 

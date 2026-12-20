@@ -2,6 +2,7 @@
 YouTube module for downloading and searching songs using yt-dlp.
 """
 
+import os
 from typing import Any, Dict, List
 
 from yt_dlp import YoutubeDL
@@ -36,6 +37,9 @@ class YouTube(AudioProvider):
             **self.audio_handler.params,
             "skip_download": True,
         }
+        if os.getenv("SPOTDL_DESKTOP_TEMP"):
+            # A single unavailable entry should not stop the search.
+            search_opts.update(extract_flat="in_playlist", ignoreerrors=True)
 
         with YoutubeDL(search_opts) as ydl:
             info = ydl.extract_info(f"ytsearch10:{search_term}", download=False)
@@ -59,7 +63,7 @@ class YouTube(AudioProvider):
                     verified=False,
                     name=entry.get("title", ""),
                     duration=entry.get("duration") or 0,
-                    author=entry.get("uploader") or "",
+                    author=entry.get("uploader") or entry.get("channel") or "",
                     search_query=search_term,
                     views=entry.get("view_count") or 0,
                     result_id=video_id,

@@ -3,6 +3,7 @@ Module that holds the ProgressHandler class and Song Tracker class.
 """
 
 import logging
+import os
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
@@ -334,6 +335,8 @@ class SongTracker:
 
         self.progress: int = 0
         self.old_progress: int = 0
+        self.phase_percent: Optional[int] = None
+        self.source = ""
         self.status = ""
         self.path: Optional[str] = None
 
@@ -487,10 +490,11 @@ class SongTracker:
         - progress: The progress to update to.
         """
 
-        if self.parent.simple_tui and not self.parent.web_ui:
+        self.phase_percent = int(min(100, max(0, progress)))
+        if self.parent.simple_tui and not self.parent.web_ui and not os.getenv("SPOTDL_DESKTOP_TEMP"):
             self.progress = 70
         else:
-            self.progress = 70 + int(progress * 0.25)
+            self.progress = 70 + int(min(100, max(0, progress)) * 0.25)
 
         self.update("Converting")
 
@@ -508,10 +512,12 @@ class SongTracker:
                 file_bytes = data.get("total_bytes_estimate")
 
             downloaded_bytes = data.get("downloaded_bytes")
-            if self.parent.simple_tui and not self.parent.web_ui:
+            if file_bytes and downloaded_bytes is not None:
+                self.phase_percent = min(100, int(downloaded_bytes * 100 / file_bytes))
+            if self.parent.simple_tui and not self.parent.web_ui and not os.getenv("SPOTDL_DESKTOP_TEMP"):
                 self.progress = 70
             elif file_bytes and downloaded_bytes:
-                self.progress = 40 + downloaded_bytes / file_bytes * 30
+                self.progress = 40 + min(1, downloaded_bytes / file_bytes) * 30
 
             self.update("Downloading")
 

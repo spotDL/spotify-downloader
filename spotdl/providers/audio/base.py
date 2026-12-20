@@ -3,6 +3,7 @@ Base audio provider module.
 """
 
 import logging
+import os
 import re
 import shlex
 from typing import Any, Dict, List, Optional, Tuple
@@ -120,6 +121,10 @@ class AudioProvider:
         }
 
         yt_dlp_options.update(get_local_deno_yt_dlp_options())
+        if os.getenv("SPOTDL_DESKTOP_TEMP"):
+            # Leave retries to the desktop provider loop.
+            yt_dlp_options.update(retries=0, extractor_retries=0, fragment_retries=0,
+                                  socket_timeout=15, noplaylist=True, skip_unavailable_fragments=False)
 
         if yt_dlp_args:
             yt_dlp_options = args_to_ytdlp_options(
@@ -349,6 +354,11 @@ class AudioProvider:
         # Initial best result based on the average match
         best_result = best_results[0]
 
+        # A view-count lookup for one unavailable video must not abort
+        # selection of a different song in the desktop queue.
+        if os.environ.get("SPOTDL_DESKTOP_TEMP"):
+            return max(best_results, key=lambda pair: (pair[1], pair[0].verified))
+
         # If the best result has a score higher than 80%
         # and it's a isrc search, return it
         if best_result[1] > 80 and best_result[0].isrc_search:
@@ -363,13 +373,16 @@ class AudioProvider:
                 if best_result[0].views:
                     views.append(best_result[0].views)
                 else:
-                    views.append(self.get_views(best_result[0].url))
+                    try:
+                        views.append(self.get_views(best_result[0].url))
+                    except AudioProviderError:
+                        views.append(0)
 
             highest_views = max(views)
             lowest_views = min(views)
 
             if highest_views in (0, lowest_views):
-                return best_result[0], best_result[1]
+                return best_results[0]
 
             weighted_results: List[Tuple[Result, float]] = []
             for index, best_result in enumerate(best_results):
@@ -402,7 +415,7 @@ class AudioProvider:
             if data:
                 return data
         except Exception as exception:
-            if download:
+            if download and not os.getenv("SPOTDL_DESKTOP_TEMP"):
                 warn_if_deno_missing()
 
             logger.debug(exception)

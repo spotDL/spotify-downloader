@@ -167,9 +167,8 @@ def search(search_string: str = ""):
 
     try:
         response = requests.get(
-            "https://bandcamp.com/api/fuzzysearch/2/app_autocomplete?q="
-            + search_string
-            + "&param_with_locations=true",
+            "https://bandcamp.com/api/fuzzysearch/2/app_autocomplete",
+            params={"q": search_string, "param_with_locations": "true"},
             timeout=10,
             proxies=GlobalConfig.get_parameter("proxies"),
         )
@@ -235,6 +234,8 @@ class BandCamp(AudioProvider):
                 logger.debug("Failed to get BandCamp track %s: %s", result, exc)
                 continue
 
+            if track.track_streamable is False:
+                continue
             if not all(
                 isinstance(value, str)
                 for value in (track.track_url, track.track_title, track.artist_title)

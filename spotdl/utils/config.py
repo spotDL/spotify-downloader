@@ -125,9 +125,9 @@ def get_temp_path() -> Path:
     - The path to the temp folder.
     """
 
-    temp_path = get_spotdl_path() / "temp"
-    if not temp_path.exists():
-        os.mkdir(temp_path)
+    override = os.environ.get("SPOTDL_DESKTOP_PARTS") or os.environ.get("SPOTDL_DESKTOP_TEMP")
+    temp_path = Path(override) if override else get_spotdl_path() / "temp"
+    temp_path.mkdir(parents=True, exist_ok=True)
 
     return temp_path
 
