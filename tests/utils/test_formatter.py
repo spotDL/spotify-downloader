@@ -5,6 +5,7 @@ from spotdl.utils.formatter import (
     create_file_name,
     create_song_title,
     parse_duration,
+    restrict_filename,
     sanitize_string,
 )
 
@@ -150,6 +151,43 @@ def test_create_file_name_restrict():
 
     assert create_file_name(song, "{artist} - {title}", "mp3", restrict=None) == Path(
         "Ornette - Crazy - Nôze Remix - Extended Club Version.mp3"
+    )
+
+    # Directory parts from the template are restricted too, not just
+    # the file name.
+    assert create_file_name(
+        song, "{album}/{artist} - {title}", "mp3", restrict="strict"
+    ) == Path("Crazy_Noze_Remix/Ornette-Crazy-Noze_Remix-Extended_Club_Version.mp3")
+
+    assert create_file_name(
+        song, "{album}/{artist} - {title}", "mp3", restrict="ascii"
+    ) == Path(
+        "Crazy (Noze Remix)/Ornette - Crazy - Noze Remix - Extended Club Version.mp3"
+    )
+
+    assert create_file_name(
+        song, "{album}/{artist} - {title}", "mp3", restrict=None
+    ) == Path(
+        "Crazy (Nôze Remix)/Ornette - Crazy - Nôze Remix - Extended Club Version.mp3"
+    )
+
+
+def test_restrict_filename_path_parts():
+    """
+    Test that restrict_filename sanitizes directory parts while
+    preserving the path anchor and parent references
+    """
+
+    assert restrict_filename(Path("../Björk/Jóga.m4a"), strict=True) == Path(
+        "../Bjork/Joga.m4a"
+    )
+    assert restrict_filename(Path("/My Music/Björk/Jóga.m4a"), strict=True) == Path(
+        "/My_Music/Bjork/Joga.m4a"
+    )
+    # A part that becomes empty after ascii conversion does not
+    # collapse the path.
+    assert restrict_filename(Path("日本語/Jóga.m4a"), strict=False) == Path(
+        "_/Joga.m4a"
     )
 
 
