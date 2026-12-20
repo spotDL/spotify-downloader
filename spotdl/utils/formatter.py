@@ -504,7 +504,8 @@ def to_ms(
 
 def restrict_filename(pathobj: Path, strict: bool = True) -> Path:
     """
-    Sanitizes the filename part of a Path object. Returns modified object.
+    Sanitizes every part of a Path object, including directory names
+    produced by the output template. Returns modified object.
 
     ### Arguments
     - pathobj: the Path object to sanitize
@@ -515,19 +516,25 @@ def restrict_filename(pathobj: Path, strict: bool = True) -> Path:
 
     ### Notes
     - Based on the `sanitize_filename` function from yt-dlp
+    - The path anchor (root or drive) and `..` parts are preserved,
+      so absolute and parent-relative output paths keep pointing at
+      the same location.
     """
-    if strict:
-        result = sanitize_filename(pathobj.name, True, False)  # type: ignore
-        result = result.replace("_-_", "-")
-    else:
-        result = (
-            normalize("NFKD", pathobj.name).encode("ascii", "ignore").decode("utf-8")
-        )
+    def restrict_part(part: str) -> str:
+        if strict:
+            result = sanitize_filename(part, True, False)  # type: ignore
+            result = result.replace("_-_", "-")
+        else:
+            result = normalize("NFKD", part).encode("ascii", "ignore").decode("utf-8")
 
-    if not result:
-        result = "_"
+        return result or "_"
 
-    return pathobj.with_name(result)
+    parts = [
+        part if part in (pathobj.anchor, "..") else restrict_part(part)
+        for part in pathobj.parts
+    ]
+
+    return Path(*parts) if parts else pathobj
 
 
 @lru_cache()
