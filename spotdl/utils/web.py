@@ -1,52 +1,54 @@
 """
 Module which contains the web server related function
-FastAPI routes/classes etc.
+Flask routes/classes etc.
 """
 
 import argparse
 import asyncio
 import logging
 import mimetypes
+import os
 import re
+import tempfile
 import threading
+import time
+import uuid
 from argparse import Namespace
-from typing import Any, Dict, Optional, Union
-
-from fastapi import FastAPI, HTTPException, Query, Response
-from fastapi.staticfiles import StaticFiles
-from starlette.types import Scope
-from uvicorn import Server
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeoutError
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from spotdl.download.downloader import Downloader
-from spotdl.download.progress_handler import ProgressHandler, SongTracker
+from spotdl.download.progress_handler import ClientSongDownload, ProgressHandler
 from spotdl.types.options import DownloaderOptions, WebOptions
+from spotdl.types.song import Song
 from spotdl.utils.arguments import create_parser
-from spotdl.utils.config import DOWNLOADER_OPTIONS, create_settings_type
+from spotdl.utils.config import (
+    DOWNLOADER_OPTIONS,
+    create_settings_type,
+    get_spotdl_path,
+)
+from spotdl.utils.formatter import create_file_name, sanitize_string
+from spotdl.utils.m3u import gen_m3u_files
+from spotdl.utils.search import get_simple_songs
 
 __all__ = [
-    "ALLOWED_ORIGINS",
     "WEB_EDITABLE_SETTINGS",
-    "SPAStaticFiles",
     "Client",
+    "Job",
+    "get_client",
+    "run_with_timeout",
     "ApplicationState",
     "app_state",
-    "get_current_state",
-    "get_client",
     "fix_mime_types",
+    "hide_secret_settings",
     "validate_setting",
     "get_settings_changes",
-    "SECRET_SETTINGS",
-    "hide_secret_settings",
 ]
 
 logger = logging.getLogger(__name__)
-
-ALLOWED_ORIGINS = [
-    "http://localhost:8800",
-    "http://127.0.0.1:8800",
-    "https://localhost:8800",
-    "https://127.0.0.1:8800",
-]
 
 # Settings that clients are allowed to view and change through the web UI.
 # Anything else (executable paths, extra yt-dlp/ffmpeg arguments, file paths,
@@ -89,6 +91,54 @@ WEB_EDITABLE_SETTINGS = {
     "sync_remove_lrc",
 }
 
+# Files written next to the songs, their names are paths inside the folder
+FOLDER_FILE_SETTINGS = ("m3u", "archive", "save_file", "save_errors")
+
+# Never shown to clients, an empty value keeps the server's
+SECRET_SETTINGS = {"genius_token"}
+
+
+def hide_secret_settings(settings: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Blank out the settings clients may set but must not read back.
+
+    ### Arguments
+    - settings: The settings to send to a client, or to log.
+
+    ### Returns
+    - returns a copy of the settings without the secret values.
+    """
+
+    return {
+        key: None if key in SECRET_SETTINGS else value
+        for key, value in settings.items()
+    }
+
+
+# Largest cookies file a client can send
+MAX_COOKIES_SIZE = 1024 * 1024
+
+# Options used when a link is turned into songs, not by the downloader
+RESOLVE_SETTINGS = (
+    "ytm_data",
+    "playlist_numbering",
+    "ignore_albums",
+    "album_type",
+    "playlist_retain_track_cover",
+)
+
+CLIENT_ID_REGEX = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+# Seconds a client can be idle before it is forgotten
+CLIENT_TIMEOUT = 60 * 60
+
+# Spotify can hang, give up after this many seconds and show an error
+SEARCH_TIMEOUT = 60
+RESOLVE_TIMEOUT = 600
+
+# Runs Spotify calls that might hang, so the caller can stop waiting
+spotify_calls = ThreadPoolExecutor()
+
 # Inclusive (min, max) bounds for integer settings, None means unbounded
 INT_SETTING_BOUNDS = {
     "threads": (1, 64),
@@ -96,28 +146,32 @@ INT_SETTING_BOUNDS = {
 }
 
 
-# Settings that clients may set, but that are never sent back to them or logged.
-SECRET_SETTINGS = {"genius_token"}
-
-
-def hide_secret_settings(settings: Dict[str, Any]) -> Dict[str, Any]:
+def type_error(key: str, value: Any, kind: str) -> Optional[str]:
     """
-    Blank out the settings that clients may set, but must not be able to read.
-
-    The web UI skips empty values when it posts the settings back, so the
-    stored value is kept unless the client sets a new one.
+    Check that a setting value has the type its form field sends.
 
     ### Arguments
-    - settings: The settings to send to a client, or to log.
+    - key: The setting name.
+    - value: The new value.
+    - kind: The setting's kind, from `setting_kind`.
 
     ### Returns
-    - a copy of the settings without the secret values.
+    - returns an error message, or None if the type is right.
     """
 
-    return {
-        key: None if key in SECRET_SETTINGS else value
-        for key, value in settings.items()
-    }
+    if value is None:
+        return f"{key} can't be empty" if kind in ("bool", "list") else None
+
+    expected: type = {"bool": bool, "int": int, "list": list, "csv": list}.get(
+        kind, str
+    )
+    if not isinstance(value, expected) or (kind == "int" and isinstance(value, bool)):
+        return f"{key} must be a {expected.__name__}"
+
+    if isinstance(value, list) and not all(isinstance(item, str) for item in value):
+        return f"{key} must be a list of strings"
+
+    return None
 
 
 def validate_setting(key: str, value: Any, action: argparse.Action) -> Optional[str]:
@@ -133,45 +187,23 @@ def validate_setting(key: str, value: Any, action: argparse.Action) -> Optional[
     - returns an error message, or None if the value is valid.
     """
 
+    error = type_error(key, value, setting_kind(action))
+    if error is not None or value is None:
+        return error
+
     if action.choices is not None:
         values = value if action.nargs == "*" else [value]
-        if not isinstance(values, list):
-            return f"{key} must be a list"
-
         invalid = [item for item in values if str(item) not in action.choices]
         if invalid:
             return f"Invalid value for {key}: {invalid}"
 
-    if key in SECRET_SETTINGS and not isinstance(value, str):
-        return f"{key} must be a string"
-
     if key in INT_SETTING_BOUNDS:
-        return validate_int_setting(key, value)
+        minimum, maximum = INT_SETTING_BOUNDS[key]
+        if value < minimum:
+            return f"{key} must be at least {minimum}"
 
-    return None
-
-
-def validate_int_setting(key: str, value: Any) -> Optional[str]:
-    """
-    Validate an integer setting against its bounds in INT_SETTING_BOUNDS.
-
-    ### Arguments
-    - key: The setting name.
-    - value: The new value.
-
-    ### Returns
-    - returns an error message, or None if the value is valid.
-    """
-
-    minimum, maximum = INT_SETTING_BOUNDS[key]
-    if not isinstance(value, int) or isinstance(value, bool):
-        return f"{key} must be an integer"
-
-    if value < minimum:
-        return f"{key} must be at least {minimum}"
-
-    if maximum is not None and value > maximum:
-        return f"{key} must be at most {maximum}"
+        if maximum is not None and value > maximum:
+            return f"{key} must be at most {maximum}"
 
     return None
 
@@ -222,34 +254,91 @@ def get_settings_changes(current: DownloaderOptions, settings: Any) -> Dict[str,
     return changes
 
 
-class SPAStaticFiles(StaticFiles):
+def setting_kind(action: argparse.Action) -> str:
     """
-    Override the static files to serve the index.html and other assets.
+    Get the kind of form field a setting needs.
+
+    ### Arguments
+    - action: The argparse action that defines the setting.
+
+    ### Returns
+    - returns "bool", "list" (choices), "csv" (free list), "choice", "int" or "text".
     """
 
-    async def get_response(self, path: str, scope: Scope) -> Response:
+    if isinstance(action, argparse._StoreConstAction):  # pylint: disable=W0212
+        return "bool"
+
+    if action.nargs == "*":
+        return "list" if action.choices else "csv"
+
+    if action.choices:
+        return "choice"
+
+    return "int" if action.type is int else "text"
+
+
+@dataclass
+class Job:
+    """
+    One download started from the web UI, with its own settings and folder.
+    """
+
+    id: str
+    mode: str
+    title: str = "Preparing"
+    status: str = "Preparing"
+    folder: Optional[Path] = None
+    subfolder: bool = False
+    songs: Dict[str, ClientSongDownload] = field(default_factory=dict)
+    cookies: Optional[str] = None
+    # A playlist being updated: its songs in order, with the file they already have
+    playlist: Optional[List[Tuple[Song, Optional[str]]]] = None
+
+    @property
+    def dirname(self) -> str:
         """
-        Serve static files from the SPA.
-
-        ### Arguments
-        - path: The path to the file.
-        - scope: The scope of the request.
-
-        ### Returns
-        - returns the response.
+        The folder name for the job's songs, made from its title.
         """
 
-        response = await super().get_response(path, scope)
-        if response.status_code == 404:
-            response = await super().get_response(".", scope)
+        return sanitize_string(self.title).strip(" .") or "spotDL"
 
-        response.headers.setdefault(
-            "Cache-Control", "max-age=0, no-cache, no-store, , must-revalidate"
+    @property
+    def finished(self) -> int:
+        """
+        The number of songs that are done or failed.
+        """
+
+        return sum(
+            1
+            for download in self.songs.values()
+            if download.path or download.progress == 100 or download.message == "Error"
         )
-        response.headers.setdefault("Pragma", "no-cache")
-        response.headers.setdefault("Expires", "0")
 
-        return response
+    def files(self) -> List[str]:
+        """
+        The job's files: its songs, and when the folder is the job's own, the
+        other files written there (m3u, archive, ...).
+        """
+
+        songs = [download.path for download in self.songs.values() if download.path]
+        if self.folder is None or self.mode == "folder" or self.folder.name != self.id:
+            return songs
+
+        return songs + sorted(
+            str(path)
+            for path in self.folder.rglob("*")
+            if path.is_file() and str(path) not in songs
+        )
+
+    def relative(self, path: str) -> str:
+        """
+        Get a file's path inside the job's folder, with "/" separators.
+        """
+
+        if self.folder is None or not Path(path).is_relative_to(self.folder):
+            return Path(path).name
+
+        return Path(path).relative_to(self.folder).as_posix()
 
 
 class Client:
@@ -257,27 +346,15 @@ class Client:
     Holds the client's state.
     """
 
-    client_id: str
-    downloader: Downloader
-    downloader_settings: DownloaderOptions
-    disconnect_timer: Optional[threading.Timer] = None
-    # update_callback: Optional[Callable] = None
-    # update_stack: list[Dict[str, Any]] = []
-
-    def __init__(
-        self,
-        # websocket: WebSocket,
-        client_id: str,
-        # update_callback: Optional[Callable] = None,
-    ):
+    def __init__(self, client_id: str):
         """
-        Initialize the WebSocket handler.
+        Initialize the client.
+
         ### Arguments
-        - websocket: The WebSocket instance.
         - client_id: The client's ID.
-        - downloader_settings: The downloader settings.
         """
 
+        self.client_id = client_id
         self.downloader_settings = DownloaderOptions(
             **create_settings_type(
                 Namespace(config=False),
@@ -286,30 +363,306 @@ class Client:
             )  # type: ignore
         )
 
-        # self.websocket = websocket
-        self.client_id = client_id
-        # self.update_callback = update_callback
+        # Songs downloaded through the API, kept when the downloader is re-created
+        self.songs: Dict[str, ClientSongDownload] = {}
+
+        # Searched links with their status ("Resolving", "Ready" or "Error"),
+        # title and songs, and the downloads started from the web UI
+        self.results: Dict[str, Dict[str, Any]] = {}
+        self.jobs: Dict[str, Job] = {}
+
+        self.checks: Dict[str, Dict[str, Any]] = {}  # playlists to update
+        self.lock = threading.Lock()
+        self.last_seen = time.monotonic()
+
         self.downloader = self.create_downloader()
 
-        self.disconnect_timer = None
-
-    def create_downloader(self) -> Downloader:
+    def create_downloader(
+        self,
+        settings: Optional[DownloaderOptions] = None,
+        songs: Optional[Dict[str, ClientSongDownload]] = None,
+        loop: Optional[asyncio.AbstractEventLoop] = None,
+    ) -> Downloader:
         """
-        Create a downloader using the client's settings.
+        Create a downloader, with the client's settings unless others are given.
+
+        ### Arguments
+        - settings: The download's settings, with their own output.
+        - songs: The queue the downloader reports progress to.
+        - loop: The event loop the downloader runs on.
 
         ### Returns
         - returns the downloader.
         """
 
-        downloader = Downloader(settings=self.downloader_settings, loop=app_state.loop)
+        downloader = Downloader(
+            settings=settings or self.downloader_settings,
+            loop=loop or app_state.loop,
+        )
 
-        downloader.progress_handler = ProgressHandler(
-            simple_tui=True,
-            update_callback=self.song_update,
-            web_ui=True,
+        # Use the server's output setting, clients can't choose where files go
+        if settings is None:
+            if not app_state.web_settings.get("web_use_output_dir", False):
+                downloader.settings["output"] = str(self.output_dir.absolute())
+            else:
+                downloader.settings["output"] = app_state.downloader_settings["output"]
+
+        downloader.progress_handler = ProgressHandler(simple_tui=True, web_ui=True)
+        downloader.progress_handler.progress_tracker.songs = (
+            self.songs if songs is None else songs
         )
 
         return downloader
+
+    def resolve(self, links: List[str]):
+        """
+        Find the songs of the given links in the background, without
+        downloading them. Links found before are not searched again.
+
+        ### Arguments
+        - links: Song, album, playlist or artist links.
+        """
+
+        # Only Spotify links, the resolver also reads local files and searches
+        links = [link for link in links if validate_search_term(link)]
+        with self.lock:
+            links = [
+                link
+                for link in dict.fromkeys(links)
+                if self.results.get(link, {}).get("status") in (None, "Error")
+            ]
+            for link in links:
+                self.results[link] = {"status": "Resolving", "title": link, "songs": []}
+
+        if links:
+            threading.Thread(target=self.find_songs, args=(links,), daemon=True).start()
+
+    def find_songs(self, links: List[str]):
+        """
+        Turn links into songs, one by one, so a bad link doesn't stop the others.
+
+        ### Arguments
+        - links: Song, album, playlist or artist links.
+        """
+
+        for link in links:
+            try:
+                songs = run_with_timeout(
+                    get_simple_songs, [link], timeout=RESOLVE_TIMEOUT
+                )
+            except Exception as exception:  # pylint: disable=broad-exception-caught
+                logger.error("Could not resolve %s: %s", link, exception)
+                self.results[link] = {"status": "Error", "title": link, "songs": []}
+                continue
+
+            self.results[link] = {
+                "status": "Ready",
+                "title": job_title(songs) if songs else link,
+                "songs": songs,
+            }
+
+    def start_job(
+        self,
+        links: List[str],
+        urls: List[str],
+        settings: DownloaderOptions,
+        destination: Dict[str, Any],
+        cookies: Optional[str] = None,
+        playlist: Optional[List[Tuple[Song, Optional[str]]]] = None,
+    ) -> Job:
+        """
+        Start downloading the chosen songs of the given links.
+
+        ### Arguments
+        - links: The links the songs come from.
+        - urls: The songs to download.
+        - settings: The download's settings.
+        - destination: Where the files go, `mode` is "folder" (a folder on the
+        server's computer, `path`), "picker" (a folder the browser chose) or
+        "browser" (the browser downloads them). `subfolder` adds a folder named
+        after the playlist or album.
+        - cookies: The text of a cookies.txt file for yt-dlp, sent by the client.
+        - playlist: The songs of a playlist being updated, the m3u file lists
+        them all.
+
+        ### Returns
+        - returns the job.
+
+        ### Errors
+        - ValueError: if there's nothing to download or the destination is invalid.
+        """
+
+        links = [link for link in links if validate_search_term(link)]
+        urls = [url for url in urls if isinstance(url, str)]
+        if not links or not urls:
+            raise ValueError("js.no_songs")
+
+        mode = destination.get("mode")
+        if mode not in ("folder", "picker", "browser"):
+            raise ValueError("js.no_mode")
+
+        if cookies is not None and (
+            not isinstance(cookies, str) or len(cookies) > MAX_COOKIES_SIZE
+        ):
+            raise ValueError("error.cookies")
+
+        job = Job(
+            uuid.uuid4().hex[:12],
+            mode,
+            subfolder=bool(destination.get("subfolder")),
+            cookies=cookies or None,
+            playlist=playlist,
+        )
+        if mode == "folder":
+            job.folder = Path(str(destination.get("path", "")))
+            if not job.folder.is_absolute() or not job.folder.is_dir():
+                raise ValueError("error.folder")
+
+        self.jobs[job.id] = job
+        threading.Thread(
+            target=self.run_job, args=(job, links, set(urls), settings), daemon=True
+        ).start()
+
+        return job
+
+    def run_job(
+        self, job: Job, links: List[str], urls: Set[str], settings: DownloaderOptions
+    ):
+        """
+        Find a job's songs and download them, like the `download` command does.
+
+        ### Arguments
+        - job: The job.
+        - links: The links the songs come from.
+        - urls: The songs to download.
+        - settings: The download's settings.
+        """
+
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        cookie_file = None
+        try:
+            songs = run_with_timeout(
+                get_simple_songs,
+                links,
+                *(settings[key] for key in RESOLVE_SETTINGS),  # type: ignore
+                timeout=RESOLVE_TIMEOUT,
+            )
+            songs = [song for song in songs if song.url in urls]
+            if not songs:
+                job.status = "Error: no songs found"
+                return
+
+            job.title = job_title(songs)
+            if job.folder is None:
+                job.folder = (
+                    self.output_dir
+                    if app_state.web_settings.get("web_use_output_dir", False)
+                    else self.output_dir / job.id
+                )
+            elif job.subfolder:
+                job.folder = job.folder / job.dirname
+
+            # Files go inside the job's folder, the m3u file is written here
+            # after the downloads so its paths are relative to it
+            template = settings["output"]
+            m3u_file = settings["m3u"]
+            changes: Dict[str, Any] = {
+                "output": str(job.folder / template),
+                "m3u": None,
+            }
+            for key in FOLDER_FILE_SETTINGS:
+                name = str(settings.get(key) or "")
+                if name and not Path(name).is_absolute():
+                    changes[key] = str(job.folder / name)
+
+            if job.cookies:
+                cookie_file = write_temp_file(job.cookies)
+                changes["cookie_file"] = cookie_file
+                job.cookies = None
+
+            settings = DownloaderOptions(**{**settings, **changes})  # type: ignore
+            for song in songs:
+                job.songs[song.url] = ClientSongDownload(song, 0, "Queued")
+
+            job.status = "Downloading"
+            downloader = self.create_downloader(settings, job.songs, loop)
+            results = downloader.download_multiple_songs(songs)
+            for song, path in results:
+                if song.url in job.songs:
+                    # Songs from albums and playlists start without all their
+                    # metadata, the downloader returns the complete song
+                    job.songs[song.url].song = song
+                    if path is not None:
+                        job.songs[song.url].path = str(path)
+
+            if m3u_file and job.playlist is not None:
+                downloaded = {song.url: path for song, path in results if path}
+                write_m3u(
+                    job.folder / m3u_file,
+                    [
+                        (song, path or downloaded.get(song.url))
+                        for song, path in job.playlist
+                    ],
+                    job.folder,
+                )
+            elif m3u_file:
+                gen_m3u_files(
+                    [
+                        song
+                        for song, path in results
+                        if path or settings["add_unavailable"]
+                    ],
+                    str(job.folder / m3u_file),
+                    template,
+                    settings["format"],
+                    settings["restrict"],
+                    False,
+                )
+
+            job.status = "Done"
+        except Exception as exception:  # pylint: disable=broad-exception-caught
+            logger.exception("Download %s failed", job.id)
+            job.status = f"Error: {exception}"
+            for download in job.songs.values():
+                if not download.path and download.progress < 100:
+                    download.message = "Error"
+        finally:
+            loop.close()
+            if cookie_file:
+                os.remove(cookie_file)
+
+    @property
+    def active(self) -> bool:
+        """
+        Whether links are being resolved or songs are being downloaded.
+        """
+
+        return any(
+            result["status"] == "Resolving" for result in self.results.values()
+        ) or any(
+            job.status in ("Preparing", "Downloading") for job in self.jobs.values()
+        )
+
+    @property
+    def output_dir(self) -> Path:
+        """
+        The directory the client's downloads are saved in.
+
+        ### Returns
+        - returns the directory.
+        """
+
+        if not app_state.web_settings.get("web_use_output_dir", False):
+            return get_spotdl_path() / f"web/sessions/{self.client_id}"
+
+        # Use the static part of the server's output template, if it ends
+        # partway through a file name, use the directory that file would be in
+        output_prefix = app_state.downloader_settings["output"].split("{", 1)[0]
+        if output_prefix.endswith(("/", os.sep)):
+            return Path(output_prefix)
+
+        return Path(output_prefix).parent
 
     def update_settings(self, settings: Any) -> DownloaderOptions:
         """
@@ -336,10 +689,7 @@ class Client:
         logger.info(
             "Applying settings for client %s: %s",
             self.client_id,
-            {
-                key: "<hidden>" if key in SECRET_SETTINGS else value
-                for key, value in changes.items()
-            },
+            hide_secret_settings(changes),
         )
 
         old_settings = self.downloader_settings
@@ -353,103 +703,126 @@ class Client:
 
         return new_settings
 
-    async def connect(self):
-        """
-        Called when a new client connects to the websocket.
-        """
 
-        # await self.websocket.accept()
+def write_m3u(
+    file: Path, entries: List[Tuple[Song, Optional[Any]]], folder: Path
+) -> None:
+    """
+    Write an m3u file with the files of the given songs, in their order.
+    Songs without a file are left out.
 
-        # Add the connection to the list of connections
-        if self.disconnect_timer and self.disconnect_timer.is_alive():
-            self.disconnect_timer.cancel()
-            self.disconnect_timer = None
-        app_state.clients[self.client_id] = self
-        app_state.logger.info("Client %s connected", self.client_id)
+    ### Arguments
+    - file: The m3u file.
+    - entries: The songs with their files.
+    - folder: The folder the paths in the file are relative to.
+    """
 
-    async def disconnect(self):
-        """
-        Called when a client disconnects from the websocket.
-        """
+    lines = ["#EXTM3U"]
+    for song, path in entries:
+        if path:
+            extinf = "#EXTINF:{duration},{album-artist} - {title}"
+            lines.append(str(create_file_name(song, extinf, "")))
+            lines.append(os.path.relpath(path, folder))
 
-        # If the disconnect timer is running, cancel it
-        if self.disconnect_timer and self.disconnect_timer.is_alive():
-            self.disconnect_timer.cancel()
+    file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-        # Schedule the disconnect now
-        app_state.logger.info(
-            "Client %s will disconnect in 15 seconds of inactivity", self.client_id
-        )
-        self.disconnect_timer = threading.Timer(15, self.disconnect_now)
-        self.disconnect_timer.start()
 
-    def disconnect_now(self):
-        """
-        Disconnect the client.
-        """
-        # Remove the connection from the list of connections
-        if self.client_id in app_state.clients:
-            # app_state.clients.pop(client_id, None)
-            del app_state.clients[self.client_id]
-            app_state.logger.info("Client %s disconnected", self.client_id)
-        else:
-            app_state.logger.warning(
-                "Client %s not found on disconnect", self.client_id
-            )
-        self.disconnect_timer = None
+def write_temp_file(text: str) -> str:
+    """
+    Write text to a new temporary file that only this user can read.
 
-    async def send_update(self, update: Dict[str, Any]):
-        """
-        Send an update to the client.
+    ### Arguments
+    - text: The file's text.
 
-        ### Arguments
-        - update: The update to send.
-        """
+    ### Returns
+    - returns the file's path.
+    """
 
-        # print(f"Sending update to {self.client_id}: {update}")
-        # await self.websocket.send_json(update)
-        # self.update_stack.append(update)
-        # if self.update_callback:
-        #     await self.update_callback(update)
+    handle, path = tempfile.mkstemp(suffix=".txt")
+    with os.fdopen(handle, "w", encoding="utf-8") as file:
+        file.write(text)
 
-    def song_update(self, progress_handler: SongTracker, message: str):
-        """
-        Called when a song updates.
+    return path
 
-        ### Arguments
-        - progress_handler: The progress handler.
-        - message: The message to send.
-        """
 
-        update_message = {
-            "song": progress_handler.song.json,
-            "progress": progress_handler.progress,
-            "message": message,
-        }
+def job_title(songs: List[Song]) -> str:
+    """
+    Name a list of songs: the playlist or album they share, the song if
+    there's only one, or the number of songs.
 
-        asyncio.run_coroutine_threadsafe(
-            self.send_update(update_message), app_state.loop
-        )
+    ### Arguments
+    - songs: The songs.
 
-    @classmethod
-    def get_instance(cls, client_id: str) -> Optional["Client"]:
-        """
-        Get the WebSocket instance for a client.
+    ### Returns
+    - returns the title, empty for songs from different lists.
+    """
 
-        ### Arguments
-        - client_id: The client's ID.
+    list_names = {song.list_name for song in songs}
+    if len(list_names) == 1 and None not in list_names:
+        return str(list_names.pop())
 
-        ### Returns
-        - returns the WebSocket instance.
-        """
+    if len(songs) == 1:
+        return songs[0].display_name
 
-        instance = app_state.clients.get(client_id)
-        if instance:
-            return instance
+    return ""
 
-        app_state.logger.error("Client %s not found", client_id)
 
-        return None
+def run_with_timeout(func: Callable, *args: Any, timeout: float) -> Any:
+    """
+    Run a function and wait for its result, at most `timeout` seconds.
+
+    ### Arguments
+    - func: The function to run.
+    - args: The function's arguments.
+    - timeout: The number of seconds to wait.
+
+    ### Returns
+    - returns the function's result.
+
+    ### Errors
+    - TimeoutError: if the function takes longer, it keeps running in the background.
+    """
+
+    try:
+        return spotify_calls.submit(func, *args).result(timeout=timeout)
+    except FuturesTimeoutError as exception:
+        raise TimeoutError(
+            f"no answer from Spotify in {timeout} seconds"
+        ) from exception
+
+
+def get_client(client_id: str) -> Client:
+    """
+    Get a client, create it if it doesn't exist yet.
+
+    ### Arguments
+    - client_id: The client's ID.
+
+    ### Returns
+    - returns the client's state.
+
+    ### Errors
+    - ValueError: if the client ID isn't valid.
+    """
+
+    # Client ids are used in session directory names, so keep them path-safe
+    if not CLIENT_ID_REGEX.match(client_id):
+        raise ValueError("Invalid client_id.")
+
+    # Forget clients that have been idle for a long time, so they don't
+    # keep their downloader in memory until the server stops
+    now = time.monotonic()
+    for other_id, other in list(app_state.clients.items()):
+        if now - other.last_seen > CLIENT_TIMEOUT and not other.active:
+            del app_state.clients[other_id]
+
+    if client_id not in app_state.clients:
+        app_state.clients[client_id] = Client(client_id)
+
+    client = app_state.clients[client_id]
+    client.last_seen = now
+
+    return client
 
 
 class ApplicationState:
@@ -457,8 +830,6 @@ class ApplicationState:
     Class that holds the application state.
     """
 
-    api: FastAPI
-    server: Server
     loop: asyncio.AbstractEventLoop
     web_settings: WebOptions
     downloader_settings: DownloaderOptions
@@ -467,38 +838,6 @@ class ApplicationState:
 
 
 app_state: ApplicationState = ApplicationState()
-
-
-def get_current_state() -> ApplicationState:
-    """
-    Get the current state of the application.
-
-    ### Returns
-    - returns the application state.
-    """
-
-    return app_state
-
-
-def get_client(client_id: Union[str, None] = Query(default=None)) -> Client:
-    """
-    Get the client's state.
-
-    ### Arguments
-    - client_id: The client's ID.
-
-    ### Returns
-    - returns the client's state.
-    """
-
-    if client_id is None:
-        raise HTTPException(status_code=400, detail="client_id is required")
-
-    instance = Client.get_instance(client_id)
-    if instance is None:
-        raise HTTPException(status_code=404, detail="client not found")
-
-    return instance
 
 
 def fix_mime_types():
@@ -527,7 +866,7 @@ def fix_mime_types():
 
 def validate_search_term(search_term: str) -> bool:
     """
-    Validate the search term to check if it is a valid Spotify URL.
+    Check if the search term is one or more Spotify links, separated by spaces.
 
     ### Arguments
     - search_term: The search term to validate.
@@ -537,9 +876,7 @@ def validate_search_term(search_term: str) -> bool:
     """
     search_term = re.sub(r"\/intl-\w+\/", "/", search_term)
 
-    return search_term != "" and (
-        "://open.spotify.com/track/" in search_term
-        or "://open.spotify.com/album/" in search_term
-        or "://open.spotify.com/playlist/" in search_term
-        or "://open.spotify.com/artist/" in search_term
+    return search_term != "" and all(
+        re.match(r"https?://open\.spotify\.com/(track|album|playlist|artist)/", link)
+        for link in search_term.split()
     )

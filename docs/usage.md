@@ -228,6 +228,24 @@ To start the web UI, run
 spotdl web
 ```
 
+Search for a song, or paste one or more song, album, playlist or artist links, and choose the
+songs to download. The gear next to the download button sets the options of that download (the
+same ones as the command line), and where the files go:
+
+- **Download with the browser**: one song is saved as a file, several as a `.zip`.
+- **Choose a folder with the browser**: Chrome and Edge only, when the page is opened on
+  `localhost` or over HTTPS.
+- **Folder on this computer**: only when the page is opened on the computer that runs spotDL.
+
+The last options used are remembered by the browser, and can be saved as presets.
+
+### Other devices
+
+The web UI only listens on `localhost` by default. To use it from a phone or another computer on
+your network, start it with `spotdl web --host 0.0.0.0` and open `http://<your computer's IP>:8800`.
+Other devices download the songs with their browser, they can't choose folders on the computer
+that runs spotDL.
+
 ### Download Location
 
 By default, the web UI downloads files to a special directory, to overwrite this behavior
