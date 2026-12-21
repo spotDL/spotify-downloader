@@ -19,6 +19,7 @@ from spotipy import Spotify
 from spotipy.cache_handler import CacheFileHandler, MemoryCacheHandler
 from spotipy.oauth2 import SpotifyClientCredentials, SpotifyOAuth
 from SpotipyFree import Spotify as FreeSpotify
+from SpotipyFree.Formatter import SpotifyFormatter
 
 from spotdl.utils.config import get_cache_path, get_spotify_cache_path
 
@@ -47,6 +48,44 @@ def _keep_query_hashes(get_sha256_hash):
 
 
 BaseClient.get_sha256_hash = _keep_query_hashes(BaseClient.get_sha256_hash)
+
+
+def _keep_playlist_albums(format_playlist_track):
+    """
+    The free client leaves the album of playlist songs empty, so they have no
+    cover or album name until they are downloaded. Fill it from the track.
+    """
+
+    def wrapper(track):
+        meta = format_playlist_track(track)
+        album = track["itemV2"]["data"].get("albumOfTrack") or {}
+        date = album.get("date") or {}
+        meta["track"]["album"] = {
+            "id": album.get("uri", "").removeprefix("spotify:album:") or None,
+            "name": album.get("name"),
+            "artists": [
+                {"name": artist["profile"]["name"]}
+                for artist in album.get("artists", {}).get("items", [])
+            ],
+            # Same form as the official API: 2020-01-02, 2020-01 or 2020
+            "release_date": date.get("isoString", "")[
+                : {"DAY": 10, "MONTH": 7}.get(date.get("precision"), 4)
+            ]
+            or None,
+            "images": [
+                image
+                for image in album.get("coverArt", {}).get("sources", [])
+                if image.get("width") and image.get("height")
+            ],
+        }
+        return meta
+
+    return wrapper
+
+
+SpotifyFormatter.formatPlaylistTrack = staticmethod(
+    _keep_playlist_albums(SpotifyFormatter.formatPlaylistTrack)
+)
 
 
 def fetch_query_hashes():

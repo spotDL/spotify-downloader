@@ -194,3 +194,35 @@ def test_query_hashes_are_shared(monkeypatch):
 
     # A new client sees the hashes without downloading them again
     assert second.raw_hashes == "hashes"
+
+
+def test_playlist_songs_keep_their_album():
+    from spotdl.utils.spotify import _keep_playlist_albums
+
+    track = {
+        "itemV2": {
+            "data": {
+                "albumOfTrack": {
+                    "uri": "spotify:album:abc",
+                    "name": "NITROUS",
+                    "artists": {"items": [{"profile": {"name": "Don Toliver"}}]},
+                    "date": {"isoString": "2026-12-04T00:00:00Z", "precision": "DAY"},
+                    "coverArt": {
+                        "sources": [{"url": "big", "width": 640, "height": 640}]
+                    },
+                }
+            }
+        }
+    }
+
+    album = _keep_playlist_albums(lambda _: {"track": {"album": {}}})(track)["track"][
+        "album"
+    ]
+
+    assert album == {
+        "id": "abc",
+        "name": "NITROUS",
+        "artists": [{"name": "Don Toliver"}],
+        "release_date": "2026-12-04",
+        "images": [{"url": "big", "width": 640, "height": 640}],
+    }
