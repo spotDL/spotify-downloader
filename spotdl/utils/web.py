@@ -35,6 +35,8 @@ __all__ = [
     "fix_mime_types",
     "validate_setting",
     "get_settings_changes",
+    "SECRET_SETTINGS",
+    "hide_secret_settings",
 ]
 
 logger = logging.getLogger(__name__)
@@ -94,6 +96,30 @@ INT_SETTING_BOUNDS = {
 }
 
 
+# Settings that clients may set, but that are never sent back to them or logged.
+SECRET_SETTINGS = {"genius_token"}
+
+
+def hide_secret_settings(settings: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Blank out the settings that clients may set, but must not be able to read.
+
+    The web UI skips empty values when it posts the settings back, so the
+    stored value is kept unless the client sets a new one.
+
+    ### Arguments
+    - settings: The settings to send to a client, or to log.
+
+    ### Returns
+    - a copy of the settings without the secret values.
+    """
+
+    return {
+        key: None if key in SECRET_SETTINGS else value
+        for key, value in settings.items()
+    }
+
+
 def validate_setting(key: str, value: Any, action: argparse.Action) -> Optional[str]:
     """
     Validate a setting value against its command line argument definition.
@@ -116,16 +142,36 @@ def validate_setting(key: str, value: Any, action: argparse.Action) -> Optional[
         if invalid:
             return f"Invalid value for {key}: {invalid}"
 
+    if key in SECRET_SETTINGS and not isinstance(value, str):
+        return f"{key} must be a string"
+
     if key in INT_SETTING_BOUNDS:
-        minimum, maximum = INT_SETTING_BOUNDS[key]
-        if not isinstance(value, int) or isinstance(value, bool):
-            return f"{key} must be an integer"
+        return validate_int_setting(key, value)
 
-        if value < minimum:
-            return f"{key} must be at least {minimum}"
+    return None
 
-        if maximum is not None and value > maximum:
-            return f"{key} must be at most {maximum}"
+
+def validate_int_setting(key: str, value: Any) -> Optional[str]:
+    """
+    Validate an integer setting against its bounds in INT_SETTING_BOUNDS.
+
+    ### Arguments
+    - key: The setting name.
+    - value: The new value.
+
+    ### Returns
+    - returns an error message, or None if the value is valid.
+    """
+
+    minimum, maximum = INT_SETTING_BOUNDS[key]
+    if not isinstance(value, int) or isinstance(value, bool):
+        return f"{key} must be an integer"
+
+    if value < minimum:
+        return f"{key} must be at least {minimum}"
+
+    if maximum is not None and value > maximum:
+        return f"{key} must be at most {maximum}"
 
     return None
 
@@ -287,10 +333,23 @@ class Client:
             **{**self.downloader_settings, **changes}  # type: ignore
         )
 
-        logger.info("Applying settings for client %s: %s", self.client_id, changes)
+        logger.info(
+            "Applying settings for client %s: %s",
+            self.client_id,
+            {
+                key: "<hidden>" if key in SECRET_SETTINGS else value
+                for key, value in changes.items()
+            },
+        )
 
+        old_settings = self.downloader_settings
         self.downloader_settings = new_settings
-        self.downloader = self.create_downloader()
+        try:
+            self.downloader = self.create_downloader()
+        except Exception:
+            # Don't keep settings the downloader can't be created with
+            self.downloader_settings = old_settings
+            raise
 
         return new_settings
 

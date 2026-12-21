@@ -605,7 +605,7 @@ interactions:
         search and set headers.\\n         \\\"\\\"\\\"\\n \\n         super().__init__()\\n
         \\n+        self.access_token = access_token\\n+\\n         self.headers.update(\\n
         \            {\\n-                \\\"Authorization\\\": \\\"Bearer \\\"\\n-
-        \               \\\"alXXDbPZtK1m2RrZ8I4k2Hn8Ahsd0Gh_o076HYvcdlBvmc0ULL1H8Z8xRlew5qaG\\\",\\n+
+        \               \\\"REDACTED_GENIUS_TOKEN\\\",\\n+
         \               \\\"Authorization\\\": f\\\"Bearer {self.access_token}\\\",\\n
         \            }\\n         )\\n \\n+        self.session = requests.Session()\\n+
         \       self.session.headers.update(self.headers)\\n+\\n     def get_results(self,
@@ -715,7 +715,7 @@ interactions:
         \    Get the config.\\n@@ -287,6 +307,7 @@ def get_parameter(cls, key):\\n
         DOWNLOADER_OPTIONS: DownloaderOptions = {\\n     \\\"audio_providers\\\":
         [\\\"youtube-music\\\"],\\n     \\\"lyrics_providers\\\": [\\\"genius\\\",
-        \\\"azlyrics\\\", \\\"musixmatch\\\"],\\n+    \\\"genius_token\\\": \\\"alXXDbPZtK1m2RrZ8I4k2Hn8Ahsd0Gh_o076HYvcdlBvmc0ULL1H8Z8xRlew5qaG\\\",\\n
+        \\\"azlyrics\\\", \\\"musixmatch\\\"],\\n+    \\\"genius_token\\\": \\\"REDACTED_GENIUS_TOKEN\\\",\\n
         \    \\\"playlist_numbering\\\": False,\\n     \\\"scan_for_songs\\\": False,\\n
         \    \\\"m3u\\\": None,\\n@@ -330,15 +351,23 @@ def get_parameter(cls, key):\\n
         \    \\\"skip_album_art\\\": False,\\n     \\\"create_skip_file\\\": False,\\n

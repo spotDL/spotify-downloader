@@ -129,3 +129,58 @@ def test_post_settings_without_settings_keeps_settings(client):
 
     assert "settings-is-saved" in response
     assert client.downloader_settings == original
+
+
+def run_handler(handler):
+    """Call a datastar handler and return the events it sends as text"""
+
+    async def run():
+        response = await handler({"client_id": "test-client"})
+        return "".join(
+            [
+                chunk if isinstance(chunk, str) else chunk.decode()
+                async for chunk in response.body_iterator
+            ]
+        )
+
+    return asyncio.run(run())
+
+
+def test_settings_signals_hide_genius_token(client, monkeypatch):
+    client.downloader_settings["genius_token"] = "secret-token"
+    monkeypatch.setattr(
+        routes.templates,
+        "get_template",
+        lambda name: SimpleNamespace(render=lambda **context: str(context)),
+    )
+
+    for handler in (
+        routes.handle_get_client_settings,
+        routes.handle_get_client_component_settings,
+    ):
+        response = run_handler(handler)
+
+        assert "downloader_settings" in response
+        assert "secret-token" not in response
+
+    # Saved and rejected settings are both echoed back to the client
+    for settings in ({"format": "flac"}, {"format": "exe"}):
+        response = post_settings(settings)
+
+        assert "downloader_settings" in response
+        assert "secret-token" not in response
+
+    assert client.downloader_settings["genius_token"] == "secret-token"
+
+
+def test_post_settings_keeps_hidden_genius_token(client):
+    client.downloader_settings["genius_token"] = "secret-token"
+    # The UI posts back what it was sent, where the token is blanked out
+    settings = dict(client.downloader_settings)
+    settings["genius_token"] = None
+    settings["format"] = "flac"
+
+    post_settings(settings)
+
+    assert client.downloader_settings["format"] == "flac"
+    assert client.downloader_settings["genius_token"] == "secret-token"
