@@ -13,6 +13,8 @@ import logging
 from typing import Any, Dict, Optional
 
 import requests
+import spotapi
+from spotapi.client import BaseClient, _Undefined
 from spotipy import Spotify
 from spotipy.cache_handler import CacheFileHandler, MemoryCacheHandler
 from spotipy.oauth2 import SpotifyClientCredentials, SpotifyOAuth
@@ -24,9 +26,38 @@ __all__ = [
     "SpotifyError",
     "SpotifyClient",
     "save_spotify_cache",
+    "fetch_query_hashes",
 ]
 
 logger = logging.getLogger(__name__)
+
+
+def _keep_query_hashes(get_sha256_hash):
+    """
+    The free client makes a new spotapi client for every request, and each
+    one downloads the web player scripts again (hundreds of requests) to find
+    the same query hashes. Keep the hashes found by the first one for all.
+    """
+
+    def wrapper(self):
+        get_sha256_hash(self)
+        BaseClient.raw_hashes = self.raw_hashes
+
+    return wrapper
+
+
+BaseClient.get_sha256_hash = _keep_query_hashes(BaseClient.get_sha256_hash)
+
+
+def fetch_query_hashes():
+    """
+    Find the free client's query hashes now, so the first request doesn't
+    have to wait for them.
+    """
+
+    if BaseClient.raw_hashes is _Undefined:
+        spotapi.Song().base.get_sha256_hash()
+
 
 OFFICIAL_API_ONLY_OPTIONS = {
     "auth_token": "--auth-token",

@@ -177,3 +177,20 @@ def test_init_uses_official_client_for_official_api_only_options(monkeypatch, ca
     assert calls[0][0] == "official"
     assert SpotifyClient._use_official_api is True
     assert "Using the official Spotify Web API because" in caplog.text
+
+
+def test_query_hashes_are_shared(monkeypatch):
+    from spotapi.client import BaseClient
+
+    from spotdl.utils.spotify import _keep_query_hashes
+
+    monkeypatch.setattr(BaseClient, "raw_hashes", BaseClient.raw_hashes)
+
+    def fetch(self):
+        self.raw_hashes = "hashes"
+
+    first, second = BaseClient.__new__(BaseClient), BaseClient.__new__(BaseClient)
+    _keep_query_hashes(fetch)(first)
+
+    # A new client sees the hashes without downloading them again
+    assert second.raw_hashes == "hashes"
