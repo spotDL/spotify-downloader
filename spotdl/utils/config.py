@@ -321,7 +321,7 @@ SPOTIFY_OPTIONS: SpotifyOptions = {
 
 DOWNLOADER_OPTIONS: DownloaderOptions = {
     "audio_providers": ["youtube-music"],
-    "lyrics_providers": ["genius", "azlyrics", "musixmatch"],
+    "lyrics_providers": ["genius", "azlyrics"],
     "genius_token": None,
     "playlist_numbering": False,
     "playlist_retain_track_cover": False,
