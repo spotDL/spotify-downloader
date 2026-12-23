@@ -4,7 +4,7 @@ The options each download of the web UI can set, and their checks.
 
 import os
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, List, Tuple
 
 from spotdl.types.options import DownloaderOptions
@@ -178,11 +178,9 @@ def inside_folder(name: str) -> bool:
     - returns True if the name is relative and has no ".." parts.
     """
 
-    path = Path(name)
+    path = PureWindowsPath(name)
 
-    return bool(path.name) and not (
-        path.is_absolute() or path.drive or ".." in path.parts
-    )
+    return bool(path.name) and not (path.anchor or ".." in path.parts)
 
 
 def plain_file_name(key: str, name: str) -> bool:

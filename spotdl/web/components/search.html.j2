@@ -12,9 +12,12 @@
 </div>
 
 <div class="sticky bottom-0 z-10 m-2 p-3 flex items-center gap-3 rounded-box shadow-lg bg-neutral text-neutral-content">
-    <span class="flex-1"><b id="selected-count">0</b> {{ t("search.selected") }}</span>
+    <div class="flex-1">
+        <b id="selected-count">0</b> {{ t("search.selected") }}
+        <p id="download-error" role="alert" class="text-error"></p>
+    </div>
     <button class="btn btn-circle" title="{{ t('options.title') }}" onclick="options_modal.showModal()">{{ icon("settings") }}</button>
-    <button class="btn btn-primary" onclick="confirmDownload()">{{ icon("download") }} {{ t("search.download") }}</button>
+    <button id="download-button" class="btn btn-primary" onclick="startDownload()">{{ icon("download") }} {{ t("search.download") }}</button>
 </div>
 
 <dialog id="options_modal" class="modal">
@@ -24,24 +27,9 @@
     </form>
 </dialog>
 
-<dialog id="confirm_modal" class="modal">
-    <div class="modal-box">
-        <h3 class="font-bold text-lg">{{ t("confirm.title") }}</h3>
-        <ul id="confirm-summary" class="my-4 space-y-1"></ul>
-        <p id="confirm-error" class="text-error"></p>
-        <div class="modal-action flex-wrap">
-            <button class="btn" onclick="confirm_modal.close(); options_modal.showModal()">
-                {{ icon("settings") }} {{ t("confirm.configure") }}
-            </button>
-            <button id="confirm-button" class="btn btn-primary" onclick="startDownload()">{{ t("confirm.start") }}</button>
-        </div>
-    </div>
-    <form method="dialog" class="modal-backdrop">
-        <button>{{ t("common.close") }}</button>
-    </form>
-</dialog>
 <script>
     loadResults({{ search_term|tojson }});
     loadOptions();
+    window.addEventListener("pageshow", () => (document.getElementById("download-button").disabled = false));
 </script>
 {% endblock content %}

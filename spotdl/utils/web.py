@@ -13,7 +13,6 @@ import tempfile
 import threading
 import time
 import uuid
-from argparse import Namespace
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass, field
@@ -24,18 +23,12 @@ from spotdl.download.downloader import Downloader
 from spotdl.download.progress_handler import ClientSongDownload, ProgressHandler
 from spotdl.types.options import DownloaderOptions, WebOptions
 from spotdl.types.song import Song
-from spotdl.utils.arguments import create_parser
-from spotdl.utils.config import (
-    DOWNLOADER_OPTIONS,
-    create_settings_type,
-    get_spotdl_path,
-)
+from spotdl.utils.config import get_spotdl_path
 from spotdl.utils.formatter import create_file_name, sanitize_string
 from spotdl.utils.m3u import gen_m3u_files
 from spotdl.utils.search import get_simple_songs
 
 __all__ = [
-    "WEB_EDITABLE_SETTINGS",
     "Client",
     "Job",
     "get_client",
@@ -43,77 +36,16 @@ __all__ = [
     "ApplicationState",
     "app_state",
     "fix_mime_types",
-    "hide_secret_settings",
     "validate_setting",
-    "get_settings_changes",
 ]
 
 logger = logging.getLogger(__name__)
-
-# Settings that clients are allowed to view and change through the web UI.
-# Anything else (executable paths, extra yt-dlp/ffmpeg arguments, file paths,
-# proxies, ...) can only be set by whoever started the server, because a
-# client able to change them could run commands or touch arbitrary files.
-WEB_EDITABLE_SETTINGS = {
-    "audio_providers",
-    "lyrics_providers",
-    "genius_token",
-    "search_query",
-    "filter_results",
-    "album_type",
-    "only_verified_results",
-    "threads",
-    "bitrate",
-    "format",
-    "preload",
-    "overwrite",
-    "restrict",
-    "print_errors",
-    "sponsor_block",
-    "playlist_numbering",
-    "playlist_retain_track_cover",
-    "scan_for_songs",
-    "fetch_albums",
-    "id3_separator",
-    "ytm_data",
-    "add_unavailable",
-    "generate_lrc",
-    "force_update_metadata",
-    "sync_without_deleting",
-    "max_filename_length",
-    "detect_formats",
-    "redownload",
-    "skip_album_art",
-    "ignore_albums",
-    "skip_explicit",
-    "create_skip_file",
-    "respect_skip_file",
-    "sync_remove_lrc",
-}
 
 # Files written next to the songs, their names are paths inside the folder
 FOLDER_FILE_SETTINGS = ("m3u", "archive", "save_file", "save_errors")
 
 # Never shown to clients, an empty value keeps the server's
 SECRET_SETTINGS = {"genius_token"}
-
-
-def hide_secret_settings(settings: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Blank out the settings clients may set but must not read back.
-
-    ### Arguments
-    - settings: The settings to send to a client, or to log.
-
-    ### Returns
-    - returns a copy of the settings without the secret values.
-    """
-
-    return {
-        key: None if key in SECRET_SETTINGS else value
-        for key, value in settings.items()
-    }
-
 
 # Largest cookies file a client can send
 MAX_COOKIES_SIZE = 1024 * 1024
@@ -206,52 +138,6 @@ def validate_setting(key: str, value: Any, action: argparse.Action) -> Optional[
             return f"{key} must be at most {maximum}"
 
     return None
-
-
-def get_settings_changes(current: DownloaderOptions, settings: Any) -> Dict[str, Any]:
-    """
-    Get the setting changes a client is allowed to make.
-
-    ### Arguments
-    - current: The client's current settings.
-    - settings: The settings sent by the client.
-
-    ### Returns
-    - returns the changed settings that are allowed and valid.
-
-    ### Errors
-    - ValueError: if the settings aren't a dictionary, or a changed setting
-    has an invalid value.
-    """
-
-    if not isinstance(settings, dict):
-        raise ValueError("Settings must be an object")
-
-    actions = {
-        action.dest: action
-        for action in create_parser()._actions  # pylint: disable=protected-access
-    }
-
-    changes = {}
-    for key, value in settings.items():
-        # The web UI sends back every setting it received, so unchanged values
-        # (including ones it isn't allowed to change) are expected and skipped
-        if value is None or value == current.get(key):
-            continue
-
-        if key not in WEB_EDITABLE_SETTINGS:
-            logger.warning(
-                "Ignoring setting that can't be changed from the web UI: %s", key
-            )
-            continue
-
-        error = validate_setting(key, value, actions[key])
-        if error is not None:
-            raise ValueError(error)
-
-        changes[key] = value
-
-    return changes
 
 
 def setting_kind(action: argparse.Action) -> str:
@@ -355,16 +241,6 @@ class Client:
         """
 
         self.client_id = client_id
-        self.downloader_settings = DownloaderOptions(
-            **create_settings_type(
-                Namespace(config=False),
-                dict(app_state.downloader_settings),
-                DOWNLOADER_OPTIONS,
-            )  # type: ignore
-        )
-
-        # Songs downloaded through the API, kept when the downloader is re-created
-        self.songs: Dict[str, ClientSongDownload] = {}
 
         # Searched links with their status ("Resolving", "Ready" or "Error"),
         # title and songs, and the downloads started from the web UI
@@ -375,16 +251,14 @@ class Client:
         self.lock = threading.Lock()
         self.last_seen = time.monotonic()
 
-        self.downloader = self.create_downloader()
-
     def create_downloader(
         self,
-        settings: Optional[DownloaderOptions] = None,
-        songs: Optional[Dict[str, ClientSongDownload]] = None,
-        loop: Optional[asyncio.AbstractEventLoop] = None,
+        settings: DownloaderOptions,
+        songs: Dict[str, ClientSongDownload],
+        loop: asyncio.AbstractEventLoop,
     ) -> Downloader:
         """
-        Create a downloader, with the client's settings unless others are given.
+        Create a downloader.
 
         ### Arguments
         - settings: The download's settings, with their own output.
@@ -395,22 +269,9 @@ class Client:
         - returns the downloader.
         """
 
-        downloader = Downloader(
-            settings=settings or self.downloader_settings,
-            loop=loop or app_state.loop,
-        )
-
-        # Use the server's output setting, clients can't choose where files go
-        if settings is None:
-            if not app_state.web_settings.get("web_use_output_dir", False):
-                downloader.settings["output"] = str(self.output_dir.absolute())
-            else:
-                downloader.settings["output"] = app_state.downloader_settings["output"]
-
+        downloader = Downloader(settings=settings, loop=loop)
         downloader.progress_handler = ProgressHandler(simple_tui=True, web_ui=True)
-        downloader.progress_handler.progress_tracker.songs = (
-            self.songs if songs is None else songs
-        )
+        downloader.progress_handler.progress_tracker.songs = songs
 
         return downloader
 
@@ -664,45 +525,6 @@ class Client:
 
         return Path(output_prefix).parent
 
-    def update_settings(self, settings: Any) -> DownloaderOptions:
-        """
-        Apply the settings sent by the client and re-initialize the downloader.
-        Only settings in WEB_EDITABLE_SETTINGS can be changed, changes to other
-        settings are ignored.
-
-        ### Arguments
-        - settings: The settings sent by the client.
-
-        ### Returns
-        - returns the new settings.
-
-        ### Errors
-        - ValueError: if a changed setting has an invalid value.
-        """
-
-        changes = get_settings_changes(self.downloader_settings, settings)
-
-        new_settings = DownloaderOptions(
-            **{**self.downloader_settings, **changes}  # type: ignore
-        )
-
-        logger.info(
-            "Applying settings for client %s: %s",
-            self.client_id,
-            hide_secret_settings(changes),
-        )
-
-        old_settings = self.downloader_settings
-        self.downloader_settings = new_settings
-        try:
-            self.downloader = self.create_downloader()
-        except Exception:
-            # Don't keep settings the downloader can't be created with
-            self.downloader_settings = old_settings
-            raise
-
-        return new_settings
-
 
 def write_m3u(
     file: Path, entries: List[Tuple[Song, Optional[Any]]], folder: Path
@@ -830,7 +652,6 @@ class ApplicationState:
     Class that holds the application state.
     """
 
-    loop: asyncio.AbstractEventLoop
     web_settings: WebOptions
     downloader_settings: DownloaderOptions
     clients: Dict[str, Client] = {}

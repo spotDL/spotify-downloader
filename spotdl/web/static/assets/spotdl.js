@@ -130,9 +130,6 @@ async function loadOptions() {
     await replaceWith("download-options", "/client/options");
     if (!window.showDirectoryPicker) document.querySelector("[data-mode=picker]").remove();
     writeOptions(store.get("last", {}));
-    // Other devices can only download with the browser
-    const modes = document.querySelectorAll("input[name=mode]");
-    if (modes.length === 1) modes[0].checked = true;
     pickedFolder = window.showDirectoryPicker ? await folderStore("readonly", (s) => s.get("last")) : null;
     if (pickedFolder) document.getElementById("picker-name").textContent = pickedFolder.name;
     refreshPresets();
@@ -177,7 +174,7 @@ function readOptions() {
             settings[field.name] = field.value === "" ? null : field.value;
         }
     }
-    const mode = document.querySelector("input[name=mode]:checked")?.value ?? null;
+    const mode = document.querySelector("input[name=mode]:checked").value;
     const destination = { mode, subfolder: document.getElementById("subfolder").checked };
     if (mode === "folder") destination.path = document.getElementById("folder-path").value;
     return { settings, destination };
@@ -193,14 +190,14 @@ function writeOptions({ settings = {}, destination = {} }) {
         else if (kind === "csv") field.value = (value ?? []).join(", ");
         else field.value = value ?? "";
     }
-    for (const mode of document.querySelectorAll("input[name=mode]")) mode.checked = mode.value === destination.mode;
+    for (const mode of document.querySelectorAll("input[name=mode]")) mode.checked ||= mode.value === destination.mode;
     document.getElementById("subfolder").checked = !!destination.subfolder;
     const path = document.getElementById("folder-path");
     if (path && destination.path) path.value = destination.path;
 }
 
 function showDestination() {
-    const mode = document.querySelector("input[name=mode]:checked")?.value;
+    const mode = document.querySelector("input[name=mode]:checked").value;
     document.getElementById("picker-box").hidden = mode !== "picker";
     const folderBox = document.getElementById("folder-box");
     if (folderBox) {
@@ -326,58 +323,30 @@ function folderStore(mode, action) {
     });
 }
 
-// CONFIRM AND START
-
 function downloadRequest() {
     const songs = selectedSongs();
     const { settings, destination } = readOptions();
-    if (songs.size === 1 && !destination.mode) destination.mode = "browser";
     return { links: [...new Set(songs.values())], urls: [...songs.keys()], settings, destination };
 }
 
-function confirmDownload() {
-    const request = downloadRequest();
-    const { settings, destination } = request;
-    const count = request.urls.length;
-    const titles = [...document.querySelectorAll("[data-group]")]
-        .filter((group) => group.checked || group.indeterminate)
-        .map((group) => group.closest("label").querySelector(".card-title").textContent);
-    const subfolder = destination.subfolder ? " / " + t("js.subfolder") : "";
-    const where = {
-        browser: t(count > 1 ? "js.browser_zip" : "js.browser_file"),
-        picker: pickedFolder ? pickedFolder.name + subfolder : null,
-        folder: destination.path ? destination.path + subfolder : null,
-    }[destination.mode];
-    const error =
-        (!count && t("js.no_songs")) ||
-        (!destination.mode && t("js.no_mode")) ||
-        (!where && t("js.no_folder")) ||
-        "";
-
-    const summary = document.getElementById("confirm-summary");
-    summary.replaceChildren(
-        ...[
-            [t("js.summary_songs"), count],
-            [t("js.summary_from"), titles.join(", ")],
-            [t("js.summary_format"), `${settings.format} (${settings.bitrate})`],
-            [t("js.summary_audio"), settings.audio_providers.join(", ")],
-            [t("js.summary_lyrics"), settings.lyrics_providers.join(", ")],
-            [t("js.summary_where"), where ?? "-"],
-        ].map(([label, value]) => {
-            const item = document.createElement("li");
-            item.innerHTML = "<b></b> ";
-            item.firstChild.textContent = label + ":";
-            item.append(String(value));
-            return item;
-        }),
-    );
-    document.getElementById("confirm-error").textContent = error;
-    document.getElementById("confirm-button").disabled = !!error;
-    confirm_modal.showModal();
+async function startDownload() {
+    const button = document.getElementById("download-button");
+    const error = document.getElementById("download-error");
+    button.disabled = true;
+    error.textContent = "";
+    try {
+        await sendDownload(downloadRequest());
+    } catch (exception) {
+        error.textContent = exception.message;
+        button.disabled = false;
+    }
 }
 
-async function startDownload() {
-    const request = downloadRequest();
+async function sendDownload(request) {
+    const { mode, path } = request.destination;
+    if (!request.urls.length) throw new Error(t("js.no_songs"));
+    if ((mode === "picker" && !pickedFolder) || (mode === "folder" && !path)) throw new Error(t("js.no_folder"));
+
     const cookies = document.getElementById("cookies-file").files[0];
     if (cookies) request.cookies = await cookies.text();
     const response = await fetch("/client/jobs", {
@@ -385,14 +354,11 @@ async function startDownload() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(request),
     });
-    if (!response.ok) {
-        document.getElementById("confirm-error").textContent = (await response.json()).detail;
-        return;
-    }
+    if (!response.ok) throw new Error((await response.json()).detail);
     const job = await response.json();
     addToHistory();
     store.set("last", withoutSecrets(request));
-    if (request.destination.mode === "picker") {
+    if (mode === "picker") {
         await folderStore("readwrite", (s) => s.put(pickedFolder, job));
         await folderStore("readwrite", (s) => s.put(pickedFolder, "last"));
     }

@@ -232,7 +232,7 @@ Search for a song, or paste one or more song, album, playlist or artist links, a
 songs to download. The gear next to the download button sets the options of that download (the
 same ones as the command line), and where the files go:
 
-- **Download with the browser**: one song is saved as a file, several as a `.zip`.
+- **Download with the browser** (the default): one song is saved as a file, several as a `.zip`.
 - **Choose a folder with the browser**: Chrome and Edge only, when the page is opened on
   `localhost` or over HTTPS.
 - **Folder on this computer**: only when the page is opened on the computer that runs spotDL.

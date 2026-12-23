@@ -2,12 +2,9 @@
 Web module for the console.
 """
 
-import asyncio
 import logging
 import shutil
 import ssl
-import sys
-import threading
 import webbrowser
 from pathlib import Path
 
@@ -16,7 +13,6 @@ from flask import Flask, request
 from spotdl._version import __version__
 from spotdl.types.options import DownloaderOptions, WebOptions
 from spotdl.utils.config import get_spotdl_path, get_web_ui_path
-from spotdl.utils.spotify import fetch_query_hashes
 from spotdl.utils.web import app_state, fix_mime_types
 from spotdl.web import routes
 
@@ -27,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 def create_app(web_settings: WebOptions) -> Flask:
     """
-    Create the Flask app with the web UI pages and the API.
+    Create the Flask app with the web UI pages.
 
     ### Arguments
     - web_settings: Web server settings.
@@ -92,20 +88,9 @@ def web(web_settings: WebOptions, downloader_settings: DownloaderOptions):
     app_state.logger = logging.getLogger("werkzeug")
     app_state.downloader_settings = downloader_settings
 
-    # Downloads run on this event loop, in its own thread
-    app_state.loop = (
-        asyncio.new_event_loop()
-        if sys.platform != "win32"
-        else asyncio.ProactorEventLoop()  # type: ignore
-    )
-    threading.Thread(target=app_state.loop.run_forever, daemon=True).start()
-
     downloader_settings["simple_tui"] = True
 
     app = create_app(web_settings)
-
-    # Searches and links need Spotify's query hashes, get them before anyone asks
-    threading.Thread(target=fetch_query_hashes, daemon=True).start()
 
     protocol = "http"
     ssl_context = None
@@ -147,7 +132,6 @@ def web(web_settings: WebOptions, downloader_settings: DownloaderOptions):
             ssl_context=ssl_context,
         )
     finally:
-        app_state.loop.call_soon_threadsafe(app_state.loop.stop)
         if not web_settings["keep_sessions"] and not web_settings["web_use_output_dir"]:
             sessions_dir = Path(get_spotdl_path() / "web/sessions")
             logger.info("Removing sessions directories")

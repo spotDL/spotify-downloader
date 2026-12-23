@@ -1,5 +1,5 @@
 import logging
-from types import SimpleNamespace
+from pathlib import Path
 
 import pytest
 
@@ -23,7 +23,6 @@ def fake_app_state(monkeypatch):
     monkeypatch.setattr(
         app_state, "web_settings", {"web_use_output_dir": False}, raising=False
     )
-    monkeypatch.setattr(app_state, "loop", None, raising=False)
     monkeypatch.setattr(
         app_state, "logger", logging.getLogger("spotdl-test"), raising=False
     )
@@ -31,14 +30,24 @@ def fake_app_state(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def fake_downloader(monkeypatch):
-    """Don't create a real downloader, it needs ffmpeg"""
+def downloaded(monkeypatch):
+    """The songs downloaded, as a.mp3 in the output's folder without a real downloader"""
 
-    monkeypatch.setattr(
-        web_utils,
-        "Downloader",
-        lambda settings, loop=None: SimpleNamespace(settings=dict(settings)),
-    )
+    songs = []
+
+    class FakeDownloader:
+        def __init__(self, settings, loop):
+            self.file = Path(settings["output"]).with_name("a.mp3")
+
+        def download_multiple_songs(self, found):
+            songs.extend(found)
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            self.file.write_bytes(b"audio")
+            return [(song, self.file) for song in found]
+
+    monkeypatch.setattr(web_utils, "Downloader", FakeDownloader)
+
+    return songs
 
 
 @pytest.fixture()
@@ -47,5 +56,9 @@ def http():
 
 
 @pytest.fixture()
-def client():
+def client(http):
+    """The client of the requests made with `http`"""
+
+    http.set_cookie("client_id", "test-client")
+
     return get_client("test-client")
