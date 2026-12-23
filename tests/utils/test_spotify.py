@@ -1,6 +1,7 @@
 import logging
 
 import pytest
+from SpotipyFree.Formatter import SpotifyFormatter
 
 import spotdl.utils.spotify as spotify_module
 from spotdl.utils.spotify import SpotifyClient, SpotifyError
@@ -179,29 +180,26 @@ def test_init_uses_official_client_for_official_api_only_options(monkeypatch, ca
     assert "Using the official Spotify Web API because" in caplog.text
 
 
-def test_query_hashes_are_shared(monkeypatch):
-    from spotapi.client import BaseClient
-
-    from spotdl.utils.spotify import _keep_query_hashes
-
-    monkeypatch.setattr(BaseClient, "raw_hashes", BaseClient.raw_hashes)
-
-    def fetch(self):
-        self.raw_hashes = "hashes"
-
-    first, second = BaseClient.__new__(BaseClient), BaseClient.__new__(BaseClient)
-    _keep_query_hashes(fetch)(first)
-
-    # A new client sees the hashes without downloading them again
-    assert second.raw_hashes == "hashes"
-
-
 def test_playlist_songs_keep_their_album():
-    from spotdl.utils.spotify import _keep_playlist_albums
-
     track = {
+        "itemV3": {
+            "data": {
+                "uri": "spotify:track:def",
+                "identityTrait": {
+                    "name": "Song",
+                    "description": "",
+                    "contributors": {"items": []},
+                },
+            }
+        },
         "itemV2": {
             "data": {
+                "uri": "spotify:track:def",
+                "mediaType": "AUDIO",
+                "trackDuration": {"totalMilliseconds": 1000},
+                "discNumber": 1,
+                "trackNumber": 1,
+                "contentRating": {"label": "NONE"},
                 "albumOfTrack": {
                     "uri": "spotify:album:abc",
                     "name": "NITROUS",
@@ -210,14 +208,12 @@ def test_playlist_songs_keep_their_album():
                     "coverArt": {
                         "sources": [{"url": "big", "width": 640, "height": 640}]
                     },
-                }
+                },
             }
-        }
+        },
     }
 
-    album = _keep_playlist_albums(lambda _: {"track": {"album": {}}})(track)["track"][
-        "album"
-    ]
+    album = SpotifyFormatter.formatPlaylistTrack(track)["track"]["album"]
 
     assert album == {
         "id": "abc",

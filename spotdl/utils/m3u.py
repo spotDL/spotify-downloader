@@ -203,7 +203,10 @@ def create_m3u_file(
     # absolute path into a relative one
     path = Path(file_name)
     parts = path.parts[1:] if path.anchor else path.parts
-    file_path = Path(path.anchor, *(sanitize_string(part) for part in parts)).absolute()
+    file_path = Path(
+        path.anchor,
+        *(part if part == ".." else sanitize_string(part) for part in parts),
+    ).absolute()
 
     file_path.parent.mkdir(parents=True, exist_ok=True)
 
