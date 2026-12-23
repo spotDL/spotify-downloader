@@ -2484,7 +2484,7 @@ requires-dist = [
     { name = "soundcloud-v2", specifier = ">=1.6.0,<2" },
     { name = "soupsieve", marker = "python_full_version >= '3.11.5'", specifier = ">=4.1.3,<5" },
     { name = "spotipy", specifier = ">=2.26.0,<3" },
-    { name = "spotipyfree", specifier = ">=1.9.13,<2" },
+    { name = "spotipyfree", specifier = ">=1.9.16,<2" },
     { name = "syncedlyrics", specifier = ">=1.0.1,<2" },
     { name = "uvicorn", specifier = ">=0.23.2,<0.24" },
     { name = "websockets", specifier = "~=14.1" },
@@ -2545,15 +2545,15 @@ wheels = [
 
 [[package]]
 name = "spotipyfree"
-version = "1.9.13"
+version = "1.9.16"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pymongo" },
     { name = "spotapi" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/90/0b/669fbc32d2fe6a587b00af0c3b2cc2ef670de39df3df0ea835874c33bd98/spotipyfree-1.9.13.tar.gz", hash = "sha256:8db79936807549ea7bddc7096a080565bd801aae4e4997fa7ff3b35b0141fa90", size = 16578, upload-time = "2026-06-24T19:06:15.795Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f5/78/924fac4bf6706835193daf7625a0f935a6e805bc2ceacb851c5509a305a0/spotipyfree-1.9.16.tar.gz", hash = "sha256:7192e1d36c0bfaf3593c54aeceee47babcc195fc27f1eadd143c0ae2f4562be0", size = 18871, upload-time = "2026-12-23T19:29:57.156Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/62/8a/500084d1c0e5cf6ca4327e7b73b432659fde0d7db1d0733236b33e84ce3c/spotipyfree-1.9.13-py3-none-any.whl", hash = "sha256:f513523f97d6a06e2660058277f8f126ad5210160b14d8b2093be973c4684616", size = 18336, upload-time = "2026-06-24T19:06:12.925Z" },
+    { url = "https://files.pythonhosted.org/packages/08/42/50c96d9e075e48afdbce01920e6ffe27de98534d40de97499bd02adbdcc3/spotipyfree-1.9.16-py3-none-any.whl", hash = "sha256:775c8c32cf6a3634817555df4f379bcbea81d29f745c1f09cede1ca832123d8d", size = 19679, upload-time = "2026-12-23T19:29:54.089Z" },
 ]
 
 [[package]]
