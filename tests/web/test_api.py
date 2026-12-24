@@ -1,62 +1,39 @@
-import asyncio
 import logging
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
 
-from spotdl.types.options import DownloaderOptions
 from spotdl.utils import web as web_utils
 from spotdl.utils.arguments import create_parser
 from spotdl.utils.config import DOWNLOADER_OPTIONS
-from spotdl.utils.web import WEB_EDITABLE_SETTINGS, Client, app_state
-from spotdl.web import api
+from spotdl.utils.web import app_state
+from spotdl.web.options import WEB_OPTION_KEYS, job_settings, option_sections
 
 
-@pytest.fixture(autouse=True)
-def fake_app_state(monkeypatch):
-    """Set up the parts of the app state that clients use"""
-
-    monkeypatch.setattr(
-        app_state,
-        "downloader_settings",
-        DownloaderOptions(**DOWNLOADER_OPTIONS),  # type: ignore
-        raising=False,
-    )
-    monkeypatch.setattr(app_state, "loop", None, raising=False)
+def download_file(http, name):
+    return http.get("/client/jobs/job/file", query_string={"name": name})
 
 
-@pytest.fixture(autouse=True)
-def fake_downloader(monkeypatch):
-    """Don't create a real downloader, it needs ffmpeg"""
+def add_job(client, folder, *files):
+    """Add a finished download of the given files in the folder"""
 
-    monkeypatch.setattr(
-        web_utils,
-        "Downloader",
-        lambda settings, loop=None: SimpleNamespace(settings=dict(settings)),
-    )
+    job = web_utils.Job("job", "browser", folder=folder)
+    for file in files:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"audio")
+        job.songs[str(file)] = web_utils.ClientSongDownload(
+            None, 100, "Done", str(file)
+        )
+    client.jobs[job.id] = job
 
-
-@pytest.fixture()
-def client():
-    return Client("test-client")
-
-
-@pytest.fixture()
-def state():
-    return SimpleNamespace(
-        logger=logging.getLogger("spotdl-test"),
-        loop=None,
-        web_settings={"web_use_output_dir": False},
-        downloader_settings=DownloaderOptions(**DOWNLOADER_OPTIONS),  # type: ignore
-    )
+    return job
 
 
 def test_editable_settings_are_valid_options():
     dests = {action.dest for action in create_parser()._actions}
 
-    assert WEB_EDITABLE_SETTINGS <= dests
-    assert WEB_EDITABLE_SETTINGS <= set(DOWNLOADER_OPTIONS)
+    assert set(WEB_OPTION_KEYS) <= dests
+    assert set(WEB_OPTION_KEYS) <= set(DOWNLOADER_OPTIONS)
 
 
 @pytest.mark.parametrize(
@@ -75,37 +52,41 @@ def test_editable_settings_are_valid_options():
         ("log_level", "DEBUG"),
     ],
 )
-def test_update_settings_ignores_restricted(client, key, value):
-    original = client.downloader_settings[key]
+def test_job_settings_reject_restricted(key, value):
+    original = dict(app_state.downloader_settings)
 
-    new_settings = api.update_settings({key: value}, client)  # type: ignore
+    with pytest.raises(ValueError) as error:
+        job_settings({key: value})
 
-    assert new_settings[key] == original
-    assert client.downloader_settings[key] == original
+    assert error.value.args[0] in ("error.not_allowed", "error.inside_folder")
+    assert error.value.args[1] == {"option": key}
+    assert app_state.downloader_settings == original
 
 
-def test_update_settings_applies_allowed(client):
-    new_settings = api.update_settings(
-        {"format": "flac", "threads": 2, "audio_providers": ["youtube"]},  # type: ignore
-        client,
+def test_job_settings_apply_allowed():
+    settings = job_settings(
+        {"format": "flac", "threads": 2, "audio_providers": ["youtube"]}
     )
 
-    assert new_settings["format"] == "flac"
-    assert new_settings["threads"] == 2
-    assert new_settings["audio_providers"] == ["youtube"]
-    # The downloader is re-initialized with the new settings
-    assert client.downloader.settings["format"] == "flac"
+    assert settings["format"] == "flac"
+    assert settings["threads"] == 2
+    assert settings["audio_providers"] == ["youtube"]
 
 
-def test_update_settings_accepts_full_settings_round_trip(client):
-    """The web UI posts back every setting it got from /api/settings"""
+def test_job_settings_accept_full_options_round_trip():
+    """The web UI sends every option it got from /client/options"""
 
-    settings = dict(client.downloader_settings)
-    settings["format"] = "opus"
+    sent = {
+        field["key"]: (
+            (field["default"] or []) if field["kind"] == "list" else field["default"]
+        )
+        for _, fields in option_sections()
+        for field in fields
+    }
 
-    new_settings = api.update_settings(settings, client)  # type: ignore
+    settings = job_settings({**sent, "format": "opus"})
 
-    assert new_settings["format"] == "opus"
+    assert settings["format"] == "opus"
 
 
 @pytest.mark.parametrize(
@@ -120,86 +101,148 @@ def test_update_settings_accepts_full_settings_round_trip(client):
         ("max_filename_length", -1),
     ],
 )
-def test_update_settings_rejects_invalid_values(client, key, value):
-    with pytest.raises(HTTPException) as exc_info:
-        api.update_settings({key: value}, client)  # type: ignore
-
-    assert exc_info.value.status_code == 400
-
-
-def test_get_options_only_returns_editable():
-    options = api.get_options()
-
-    assert set(options) == WEB_EDITABLE_SETTINGS
+def test_job_settings_reject_invalid_values(key, value):
+    with pytest.raises(ValueError, match=key):
+        job_settings({key: value})
 
 
 @pytest.mark.parametrize("client_id", ["../../etc", "a/b", "a\\b", "", "x" * 65])
-def test_connect_rejects_invalid_client_id(client_id):
-    with pytest.raises(HTTPException) as exc_info:
-        asyncio.run(api.connect_endpoint(client_id))
+def test_invalid_client_id_is_rejected(http, client_id):
+    http.set_cookie("client_id", client_id)
 
-    assert exc_info.value.status_code == 400
+    response = http.get("/client/status")
 
-
-@pytest.fixture()
-def session_dir(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "get_spotdl_path", lambda: tmp_path)
-
-    path = tmp_path / "web" / "sessions" / "test-client"
-    path.mkdir(parents=True)
-
-    return path
+    assert response.status_code == 400
+    assert "detail" in response.get_json()
+    assert not app_state.clients
 
 
-def test_download_file_allows_session_file(client, state, session_dir):
-    song = session_dir / "Artist - Title.mp3"
-    song.write_bytes(b"")
+def test_request_creates_client(http):
+    http.set_cookie("client_id", "new-client")
 
-    response = asyncio.run(api.download_file(str(song), client, state))
+    assert http.get("/client/status").status_code == 200
+    assert "new-client" in app_state.clients
 
-    assert response.path == song.resolve()
+
+def test_download_file_allows_job_file(http, client, tmp_path):
+    add_job(client, tmp_path, tmp_path / "Artist - Title.mp3")
+
+    response = download_file(http, "Artist - Title.mp3")
+
+    assert response.status_code == 200
+    assert response.data == b"audio"
+    assert "attachment" in response.headers["Content-Disposition"]
 
 
 @pytest.mark.parametrize(
-    "relative_path",
+    "name",
     [
-        # Path traversal out of the session directory
+        # Path traversal out of the download's folder
         "../../../../secret.mp3",
         # Another client's session
         "../other-client/Artist - Title.mp3",
-        # Not an audio file
         "Artist - Title.txt",
         "notes.mp3.txt",
     ],
 )
-def test_download_file_rejects_invalid_paths(client, state, session_dir, relative_path):
-    with pytest.raises(HTTPException) as exc_info:
-        asyncio.run(api.download_file(str(session_dir / relative_path), client, state))
+def test_download_file_rejects_other_files(http, client, tmp_path, name):
+    folder = tmp_path / "web" / "sessions" / "test-client" / "folder"
+    add_job(client, folder, folder / "Artist - Title.mp3")
+    other = folder / name
+    other.parent.mkdir(parents=True, exist_ok=True)
+    other.write_bytes(b"secret")
 
-    assert exc_info.value.status_code == 400
-
-
-def test_download_file_with_output_dir(client, state, tmp_path):
-    state.web_settings["web_use_output_dir"] = True
-    music_dir = tmp_path / "music"
-    state.downloader_settings["output"] = str(music_dir / "{artists} - {title}")
-
-    song = music_dir / "Artist - Title.mp3"
-    response = asyncio.run(api.download_file(str(song), client, state))
-    assert response.path == song.resolve()
-
-    with pytest.raises(HTTPException):
-        asyncio.run(api.download_file(str(tmp_path / "outside.mp3"), client, state))
+    assert download_file(http, name).status_code == 404
+    assert download_file(http, str(other.resolve())).status_code == 404
 
 
-def test_download_file_with_output_dir_ignores_client_output(client, state, tmp_path):
-    """The allowed directory comes from the server's settings, not the client's"""
+SONG_URL = "https://open.spotify.com/track/a"
 
-    state.web_settings["web_use_output_dir"] = True
-    state.downloader_settings["output"] = str(tmp_path / "music" / "{title}")
-    client.downloader_settings["output"] = str(tmp_path.anchor)
 
-    with pytest.raises(HTTPException) as exc_info:
-        asyncio.run(api.download_file(str(tmp_path / "outside.mp3"), client, state))
+@pytest.fixture()
+def started(client, monkeypatch):
+    """The settings of the jobs started, without running them"""
 
-    assert exc_info.value.status_code == 400
+    settings = []
+    monkeypatch.setattr(
+        type(client), "run_job", lambda self, *args: settings.append(args[-1])
+    )
+
+    return settings
+
+
+def start_job(http, settings):
+    return http.post(
+        "/client/jobs",
+        json={
+            "links": [SONG_URL],
+            "urls": [SONG_URL],
+            "settings": settings,
+            "destination": {"mode": "browser"},
+        },
+    )
+
+
+def run_failing_job(client, monkeypatch, settings):
+    """Run a job whose downloader can't be created"""
+
+    def broken_downloader(settings, loop=None):
+        raise RuntimeError("boom")
+
+    song = SimpleNamespace(url=SONG_URL, list_name="My mix")
+    monkeypatch.setattr(web_utils, "get_simple_songs", lambda *args: [song])
+    monkeypatch.setattr(web_utils, "Downloader", broken_downloader)
+    job = web_utils.Job("job", "browser")
+
+    client.run_job(job, [SONG_URL], {SONG_URL}, job_settings(settings))
+
+    return job
+
+
+def test_options_hide_genius_token(http, client, started):
+    app_state.downloader_settings["genius_token"] = "secret-token"
+
+    page = http.get("/client/options").text
+    fields = {field["key"]: field for _, group in option_sections() for field in group}
+    assert "secret-token" not in page and 'name="genius_token"' in page
+    assert fields["genius_token"]["default"] is None
+
+    # The web UI posts back what it received, the stored token must survive
+    response = start_job(http, {"genius_token": "", "format": "opus"})
+
+    assert response.status_code == 200 and "secret-token" not in response.text
+    assert started[0]["format"] == "opus"
+    assert started[0]["genius_token"] == "secret-token"
+
+
+def test_job_can_set_genius_token(http, client, started):
+    response = start_job(http, {"genius_token": "new-token"})
+
+    assert response.status_code == 200 and "new-token" not in response.text
+    assert started[0]["genius_token"] == "new-token"
+    assert "new-token" not in http.get("/client/options").text
+
+
+@pytest.mark.parametrize("value", [12345, ["token"], {"a": 1}, True])
+def test_job_rejects_non_string_genius_token(http, client, started, value):
+    old = app_state.downloader_settings["genius_token"]
+
+    assert start_job(http, {"genius_token": value}).status_code == 400
+    assert app_state.downloader_settings["genius_token"] == old
+    assert not client.jobs and not started
+
+
+def test_failed_job_does_not_log_genius_token(client, caplog, monkeypatch):
+    with caplog.at_level(logging.DEBUG):
+        job = run_failing_job(client, monkeypatch, {"genius_token": "secret-token"})
+
+    assert f"Download {job.id} failed" in caplog.text
+    assert "secret-token" not in caplog.text and "secret-token" not in job.status
+
+
+def test_failed_downloader_keeps_server_settings(client, monkeypatch):
+    job = run_failing_job(client, monkeypatch, {"format": "flac"})
+
+    assert job.status == "Error: boom"
+    assert app_state.downloader_settings["format"] == DOWNLOADER_OPTIONS["format"]
+    assert job_settings({})["format"] == DOWNLOADER_OPTIONS["format"]

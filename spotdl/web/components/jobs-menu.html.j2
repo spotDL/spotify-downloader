@@ -1,0 +1,30 @@
+<ul id="jobs-menu" class="menu w-full flex-nowrap [&>li]:flex-nowrap" data-count="{{ jobs|length }}">
+    <li class="menu-title">{{ t("queue.title") }}</li>
+    {% for job in jobs %}
+    <li class="flex-row items-center">
+        <a href="/downloads#job-{{ job.id }}" class="flex flex-1 min-w-0 items-center gap-2">
+            <div class="flex-1 min-w-0">
+                {% if job.status == "Preparing" %}
+                <span class="block truncate font-semibold">{{ t("status.Preparing") }}</span>
+                {% else %}
+                <span class="block truncate font-semibold">{{ job.title or t("search.songs", count=job.songs|length) }}</span>
+                <span class="block text-xs opacity-70">{{ t("status." ~ job.status, job.status) }}</span>
+                {% endif %}
+                <progress class="progress progress-primary w-full" value="{{ job.finished }}" max="{{ job.songs|length or 1 }}"></progress>
+            </div>
+            <span class="badge badge-sm">{{ job.finished }}/{{ job.songs|length }}</span>
+        </a>
+        {% if job.status not in ("Preparing", "Downloading") %}
+        <button class="px-2" title="{{ t('menu.remove') }}" onclick="removeJobs('{{ job.id }}')">✕</button>
+        {% endif %}
+    </li>
+    {% else %}
+    <li class="menu-disabled"><span>{{ t("menu.empty") }}</span></li>
+    {% endfor %}
+    <li><a href="/downloads" class="justify-center font-semibold">{{ t("menu.all") }}</a></li>
+    {% if jobs|rejectattr("status", "in", ["Preparing", "Downloading"])|list %}
+    <li><button class="justify-center" onclick="removeJobs()">{{ t("menu.clear") }}</button></li>
+    {% endif %}
+    <li class="menu-title">{{ t("menu.history") }}</li>
+    <li><a href="/history" class="justify-center">{{ t("history.title") }}</a></li>
+</ul>

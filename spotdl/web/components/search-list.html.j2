@@ -1,71 +1,50 @@
-<div id="search-list" data-signals="{'song_url': {}}">
-    <script>
-        function download(client_id, song) {
-            console.log("Downloading song:", song);
-
-            params = {
-                client_id: client_id,
-                url: song
-            };
-            const queryString = new URLSearchParams(params).toString();
-            fetch(`/api/download/url?${queryString}`, {
-                method: 'POST'
-            }).then(response => {
-                if (response.ok) {
-                    console.log("Download started");
-                } else {
-                    console.error("Failed to start download");
-                }
-            }).catch(error => {
-                console.error("Error:", error);
-            });
-        }
-    </script>
-    {% for song in songs %}
-    <div key="{{loop.index0}}" class="card md:card-side card-bordered m-2 shadow-lg card-compact bg-base-100">
-        <figure class="aspect-square md:max-h-fit">
-            <img src="{{ song.cover_url }}" class="object-contain aspect-square md:max-h-44" />
-        </figure>
-        <div class="card-body">
-            <h2 class="card-title">
-                {{ song.name }}
-                {% if song.explicit %}
-                <div class="badge mx-0.5 badge-error">
-                    Explicit
-                </div>
-                {% endif %}
-            </h2>
-            <h3>
-                {% for artist in song.artists %}
-                {% if not loop.first %}
-                &#8226;
-                {% endif %}
-                {{ artist }}
-                {% endfor %}
-            </h3>
-            <h3>
-                {{ song.album_name }}
-            </h3>
-            <div class="card-actions absolute bottom-0 right-0 m-2">
-                <a class="btn btn-ghost btn-square" href="{{ song.url }}" target="_blank">
-                    <!-- Spotify -->
-                    <iconify-icon icon="clarity:link-line" style="font-size: 24px"></iconify-icon>
-                </a>
-
-                {% if false %}
-                <button class="btn btn-primary btn-square">
-                    <!-- in queue -->
-                    <iconify-icon icon="clarity:check-line" style="font-size: 24px"></iconify-icon>
-                </button>
-                {% else %}
-                <button id="download-{{song.url}}" class="btn btn-primary btn-square"
-                    data-on-click="$song_url = '{{song.url}}'; @post('/client/download/'); ">
-                    {# download($client_id, '{{song.url}}') #}
-                    <!-- download -->
-                    <iconify-icon icon="clarity:floppy-line" style="font-size: 24px"></iconify-icon>
-                </button>
-                {% endif %}
+{% from "icons.html.j2" import icon %}
+<div id="search-list" class="block w-full" data-active="{{ active|tojson }}">
+    {% if error or not groups %}
+    <div class="alert {{ 'alert-error' if error else 'alert-info' }} shadow-lg m-2">
+        <span>{{ t("search.failed", error=error) if error else t("search.empty") }}</span>
+    </div>
+    {% endif %}
+    {% for group in groups %}
+    <div class="card card-bordered m-2 shadow-lg bg-base-100">
+        <div class="card-body p-4">
+            {% if group.status == "Resolving" %}
+            <div class="alert alert-info">
+                <span class="loading loading-spinner"></span>
+                <span class="break-all">{{ t("search.resolving", link=group.link) }}</span>
             </div>
+            {% elif group.status == "Error" %}
+            <div class="alert alert-error"><span class="break-all">{{ t("search.link_error", link=group.link) }}</span></div>
+            {% else %}
+            <label class="flex items-center gap-3 cursor-pointer">
+                <input type="checkbox" class="checkbox" data-group {{ "checked" if group.selected }}
+                    onchange="selectGroup(this)" />
+                <span class="card-title flex-1">{{ group.title or t("search.songs", count=group.songs|length) }}</span>
+                <span class="badge">{{ t("search.songs", count=group.songs|length) }}</span>
+            </label>
+            {% for song in group.songs %}
+            <label class="flex items-center gap-3 py-1 cursor-pointer">
+                <input type="checkbox" class="checkbox checkbox-sm" name="url" value="{{ song.url }}"
+                    data-link="{{ group.link or song.url }}" {{ "checked" if group.selected }}
+                    onchange="selectSong(this)" />
+                {% if song.cover_url %}
+                <img src="{{ song.cover_url }}" loading="lazy" class="w-12 h-12 rounded object-cover" />
+                {% else %}
+                <div class="w-12 h-12 rounded bg-base-300"></div>
+                {% endif %}
+                <div class="flex-1 min-w-0">
+                    <div class="font-semibold truncate">
+                        {{ song.name }}
+                        {% if song.explicit %}<span class="badge badge-sm badge-error">{{ t("search.explicit") }}</span>{% endif %}
+                    </div>
+                    <div class="text-sm opacity-70 truncate">
+                        {{ song.artists|join(", ") }}{% if song.album_name %} &#8226; {{ song.album_name }}{% endif %}
+                    </div>
+                </div>
+                <a class="btn btn-ghost btn-square btn-sm" href="{{ song.url }}" target="_blank" title="{{ t('search.open') }}">{{ icon("link") }}</a>
+            </label>
+            {% endfor %}
+            {% endif %}
         </div>
     </div>
     {% endfor %}

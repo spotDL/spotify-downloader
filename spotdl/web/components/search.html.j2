@@ -1,29 +1,35 @@
 {% extends "base.html.j2" %}
+{% from "icons.html.j2" import icon %}
 
 {% block content %}
-
-<div data-signals='{"search_term": {{ search_term|tojson }}}'>
-    <div class="min-h-screen">
-        <span id="search-list" class="hero-content">
-            <button class="btn btn-sm btn-ghost" data-on-load="@get('/client/search')">
-                <span class="loading loading-spinner">
-                </span>
-                LOADING
-            </button>
-        </span>
-        {# <div v-if="props.error" class="alert alert-error">
-            <div class="flex-1">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
-                    class="w-6 h-6 mx-2 stroke-current">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                        d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636">
-                    </path>
-                </svg>
-                <label>Error: {{ sm.errorValue }}</label>
-            </div>
-        </div> #}
-    </div>
+<div class="min-h-screen">
+    <span id="search-list" class="hero-content">
+        <button class="btn btn-sm btn-ghost">
+            <span class="loading loading-spinner"></span>
+            {{ t("search.loading") }}
+        </button>
+    </span>
 </div>
 
+<div class="sticky bottom-0 z-10 m-2 p-3 flex items-center gap-3 rounded-box shadow-lg bg-neutral text-neutral-content">
+    <div class="flex-1">
+        <b id="selected-count">0</b> {{ t("search.selected") }}
+        <p id="download-error" role="alert" class="text-error"></p>
+    </div>
+    <button class="btn btn-circle" title="{{ t('options.title') }}" onclick="options_modal.showModal()">{{ icon("settings") }}</button>
+    <button id="download-button" class="btn btn-primary" onclick="startDownload()">{{ icon("download") }} {{ t("search.download") }}</button>
+</div>
 
+<dialog id="options_modal" class="modal">
+    <div id="download-options"></div>
+    <form method="dialog" class="modal-backdrop">
+        <button>{{ t("common.close") }}</button>
+    </form>
+</dialog>
+
+<script>
+    loadResults({{ search_term|tojson }});
+    loadOptions();
+    window.addEventListener("pageshow", () => (document.getElementById("download-button").disabled = false));
+</script>
 {% endblock content %}

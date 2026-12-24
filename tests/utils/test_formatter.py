@@ -28,6 +28,10 @@ def test_sanitize_string():
     assert sanitize_string("test") == "test"
     assert sanitize_string("test/?\\*|<>") == "test"
     assert sanitize_string('test" and :') == "test' and -"
+    # Names made of dots would point to another folder
+    assert sanitize_string("..") == "__"
+    assert sanitize_string("...") == "___"
+    assert sanitize_string("a..") == "a.."
 
 
 def test_create_file_name():
