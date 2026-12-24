@@ -16,6 +16,7 @@ PYKAKASI_PATH = str((Path(pykakasi.__file__).parent / "data"))
 YTDLP_PATH = str(Path(yt_dlp.__file__).parent / "__pyinstaller")
 WEB_STATIC_PATH = str(Path(spotdl.__file__).parent / "web" / "static")
 WEB_COMPONENTS_PATH = str(Path(spotdl.__file__).parent / "web" / "components")
+WEB_LOCALES_PATH = str(Path(spotdl.__file__).parent / "web" / "locales")
 
 # Read modules from pyproject.toml
 modules = set(
@@ -43,6 +44,8 @@ PyInstaller.__main__.run(
         f"{WEB_STATIC_PATH}{os.pathsep}spotdl/web/static",
         "--add-data",
         f"{WEB_COMPONENTS_PATH}{os.pathsep}spotdl/web/components",
+        "--add-data",
+        f"{WEB_LOCALES_PATH}{os.pathsep}spotdl/web/locales",
         f"--additional-hooks-dir={YTDLP_PATH}",
         "--name",
         f"spotdl-{__version__}-{sys.platform}",
