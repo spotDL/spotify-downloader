@@ -712,3 +712,157 @@ def test_write_m3u_lists_the_files_in_order(tmp_path):
     assert lines[0] == "#EXTM3U"
     assert lines[2::2] == [str(Path("sub") / "b.mp3"), "a.mp3"]
     assert lines[1].startswith("#EXTINF:60,Artist - Two")
+
+
+def mix_song(name, explicit=False):
+    return Song.from_missing_data(
+        name=name,
+        artists=["Artist"],
+        artist="Artist",
+        album_artist="Artist",
+        duration=60,
+        url=f"https://open.spotify.com/track/{name}",
+        list_name="My mix",
+        explicit=explicit,
+    )
+
+
+def test_failed_links_are_only_retried_by_a_new_search(http, client, monkeypatch):
+    searched = []
+    monkeypatch.setattr(client, "find_songs", searched.append)
+    client.results[SONG_URL] = {"status": "Error", "title": SONG_URL, "songs": []}
+
+    polled = http.get("/client/search", query_string={"q": SONG_URL, "poll": "1"})
+
+    assert 'data-active="false"' in polled.text and "alert-error" in polled.text
+    assert client.results[SONG_URL]["status"] == "Error" and not searched
+
+    again = http.get("/client/search", query_string={"q": SONG_URL})
+
+    assert 'data-active="true"' in again.text
+    assert client.results[SONG_URL]["status"] == "Resolving"
+
+
+def test_job_file_with_a_relative_folder(http, client, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("a.mp3").write_bytes(b"audio")
+    job = client.jobs["job"] = web_utils.Job("job", "browser", folder=Path("."))
+    job.songs[SONG_URL] = web_utils.ClientSongDownload(song(), 100, "Done", "a.mp3")
+
+    response = http.get("/client/jobs/job/file?name=a.mp3")
+
+    assert response.status_code == 200 and response.data == b"audio"
+
+
+@pytest.mark.parametrize("folder_name", ["job", "music"])
+def test_links_to_outside_files_are_not_served(
+    http, client, tmp_path, monkeypatch, folder_name
+):
+    folder = tmp_path / folder_name
+    folder.mkdir()
+    secret = tmp_path / "secret.mp3"
+    secret.write_bytes(b"secret")
+    linked = folder / "a.mp3"
+    linked.write_bytes(b"")
+    resolve = Path.resolve
+    monkeypatch.setattr(
+        Path,
+        "resolve",
+        lambda self, *args: resolve(secret if self == linked else self, *args),
+    )
+    job = client.jobs["job"] = web_utils.Job("job", "browser", folder=folder)
+    job.songs[SONG_URL] = web_utils.ClientSongDownload(song(), 100, "Done", str(linked))
+
+    zipped = http.get("/client/jobs/job/zip")
+
+    assert http.get("/client/jobs/job/file?name=a.mp3").status_code == 404
+    with zipfile.ZipFile(io.BytesIO(zipped.data)) as archive:
+        assert archive.namelist() == []
+
+
+def test_songs_without_a_file_are_finished(client, tmp_path, monkeypatch):
+    explicit, failed = mix_song("One", explicit=True), mix_song("Two")
+    monkeypatch.setattr(web_utils, "get_simple_songs", lambda *args: [explicit, failed])
+    monkeypatch.setattr(
+        web_utils.Downloader,
+        "download_multiple_songs",
+        lambda self, songs: [(song, None) for song in songs],
+    )
+    job = web_utils.Job("job", "folder", folder=tmp_path)
+
+    client.run_job(
+        job,
+        [SONG_URL],
+        {explicit.url, failed.url},
+        options.job_settings({"skip_explicit": True}),
+    )
+
+    assert job.status == "Done" and job.finished == 2
+    assert job.songs[explicit.url].message == "Skipped"
+    assert job.songs[failed.url].message == "Error"
+
+
+@pytest.mark.parametrize("update", [True, False])
+def test_m3u_in_a_subfolder(client, tmp_path, monkeypatch, update):
+    known, missing = mix_song("One"), mix_song("Two")
+    monkeypatch.setattr(web_utils, "get_simple_songs", lambda *args: [missing])
+    given = []
+
+    class Downloader:
+        def __init__(self, settings, loop):
+            given.append(settings["m3u"])
+
+        def download_multiple_songs(self, songs):
+            return [(song, tmp_path / f"{song.name}.mp3") for song in songs]
+
+    monkeypatch.setattr(web_utils, "Downloader", Downloader)
+    job = web_utils.Job("job", "folder", folder=tmp_path)
+    if update:
+        job.playlist = [(known, str(tmp_path / "One.mp3")), (missing, None)]
+
+    client.run_job(
+        job,
+        [SONG_URL],
+        {missing.url},
+        options.job_settings(
+            {"m3u": "lists/{list}.m3u8", "output": "{title}.{output-ext}"}
+            if not update
+            else {"m3u": "lists/My mix.m3u8"}
+        ),
+    )
+
+    assert job.status == "Done" and given == [None]
+    m3u_file = tmp_path / "lists" / "My mix.m3u8"
+    entries = m3u_file.read_text("utf-8").splitlines()[2::2]
+    names = ["One.mp3", "Two.mp3"] if update else ["Two.mp3"]
+    assert entries == [str(Path("..") / name) for name in names]
+
+
+@pytest.mark.parametrize(
+    "output, scanned",
+    [("01 - {title}.{output-ext}", ""), ("Mix/{title}.{output-ext}", "Mix")],
+)
+def test_check_playlist_scans_whole_folders(
+    http, client, playlist_folder, monkeypatch, output, scanned
+):
+    outputs = []
+    monkeypatch.setattr(
+        playlist,
+        "gather_known_songs",
+        lambda template, fmt: outputs.append(template) or {},
+    )
+
+    http.post(
+        "/client/playlist/check",
+        json={"path": str(playlist_folder), "settings": {"output": output}},
+    )
+
+    assert outputs == [str(playlist_folder / scanned / "{title}")]
+
+
+def test_no_folder_window_in_the_executable(http, monkeypatch):
+    monkeypatch.setattr(routes, "is_frozen", lambda: True)
+    monkeypatch.setattr(routes.subprocess, "run", None)
+
+    assert "pickServerFolder" not in http.get("/client/options").text
+    assert http.post("/client/folders/pick", json={}).status_code == 501

@@ -203,18 +203,23 @@ class Job:
     def files(self) -> List[str]:
         """
         The job's files: its songs, and when the folder is the job's own, the
-        other files written there (m3u, archive, ...).
+        other files written there (m3u, archive, ...). Links to files outside
+        the folder are left out.
         """
 
-        songs = [download.path for download in self.songs.values() if download.path]
-        if self.folder is None or self.mode == "folder" or self.folder.name != self.id:
-            return songs
+        if self.folder is None:
+            return []
 
-        return songs + sorted(
-            str(path)
-            for path in self.folder.rglob("*")
-            if path.is_file() and str(path) not in songs
-        )
+        files = [download.path for download in self.songs.values() if download.path]
+        if self.mode != "folder" and self.folder.name == self.id:
+            files += sorted(
+                str(path)
+                for path in self.folder.rglob("*")
+                if path.is_file() and str(path) not in files
+            )
+
+        folder = self.folder.resolve()
+        return [path for path in files if Path(path).resolve().is_relative_to(folder)]
 
     def relative(self, path: str) -> str:
         """
@@ -251,22 +256,24 @@ class Client:
         self.lock = threading.Lock()
         self.last_seen = time.monotonic()
 
-    def resolve(self, links: List[str]):
+    def resolve(self, links: List[str], retry: bool = True):
         """
         Find the songs of the given links in the background, without
         downloading them. Links found before are not searched again.
 
         ### Arguments
         - links: Song, album, playlist or artist links.
+        - retry: Search again the links that failed before.
         """
 
         # Only Spotify links, the resolver also reads local files and searches
         links = [link for link in links if validate_search_term(link)]
+        searchable = (None, "Error") if retry else (None,)
         with self.lock:
             links = [
                 link
                 for link in dict.fromkeys(links)
-                if self.results.get(link, {}).get("status") in (None, "Error")
+                if self.results.get(link, {}).get("status") in searchable
             ]
             for link in links:
                 self.results[link] = {"status": "Resolving", "title": link, "songs": []}
@@ -404,14 +411,12 @@ class Client:
             # after the downloads so its paths are relative to it
             template = settings["output"]
             m3u_file = settings["m3u"]
-            changes: Dict[str, Any] = {
-                "output": str(job.folder / template),
-                "m3u": None,
-            }
+            changes: Dict[str, Any] = {"output": str(job.folder / template)}
             for key in FOLDER_FILE_SETTINGS:
                 name = str(settings.get(key) or "")
                 if name and not Path(name).is_absolute():
                     changes[key] = str(job.folder / name)
+            changes["m3u"] = None
 
             if job.cookies:
                 handle, cookie_file = tempfile.mkstemp(suffix=".txt")
@@ -433,10 +438,16 @@ class Client:
                 if song.url in job.songs:
                     # Songs from albums and playlists start without all their
                     # metadata, the downloader returns the complete song
-                    job.songs[song.url].song = song
+                    download = job.songs[song.url]
+                    download.song = song
                     if path is not None:
-                        job.songs[song.url].path = str(path)
+                        download.path = str(path)
+                    elif download.progress < 100 and download.message != "Error":
+                        skipped = song.explicit and settings["skip_explicit"]
+                        download.message = "Skipped" if skipped else "Error"
+                        download.progress = 100 if skipped else download.progress
 
+            m3u_folder = (job.folder / (m3u_file or "")).parent
             if m3u_file and job.playlist is not None:
                 downloaded = {song.url: path for song, path in results if path}
                 write_m3u(
@@ -445,7 +456,7 @@ class Client:
                         (song, path or downloaded.get(song.url))
                         for song, path in job.playlist
                     ],
-                    job.folder,
+                    m3u_folder,
                 )
             elif m3u_file:
                 gen_m3u_files(
@@ -455,7 +466,7 @@ class Client:
                         if path or settings["add_unavailable"]
                     ],
                     str(job.folder / m3u_file),
-                    template,
+                    str(Path(os.path.relpath(job.folder, m3u_folder)) / template),
                     settings["format"],
                     settings["restrict"],
                     False,
@@ -526,6 +537,7 @@ def write_m3u(
             lines.append(str(create_file_name(song, extinf, "")))
             lines.append(os.path.relpath(path, folder))
 
+    file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

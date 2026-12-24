@@ -18,6 +18,7 @@ from typing import Any, Dict, List
 from flask import Blueprint, abort, g, jsonify, render_template, request, send_file
 
 from spotdl.types.song import Song
+from spotdl.utils.console import is_frozen
 from spotdl.utils.web import (
     SEARCH_TIMEOUT,
     Client,
@@ -322,7 +323,7 @@ def client_search():
     client = current_client()
     if validate_search_term(search_term):
         links = list(dict.fromkeys(search_term.split()))
-        client.resolve(links)
+        client.resolve(links, retry="poll" not in request.args)
         groups = [
             {"link": link, "selected": True, **client.results[link]}
             for link in links
@@ -360,6 +361,7 @@ def client_options():
         "download-options.html.j2",
         sections=option_sections(),
         local=is_local(),
+        folder_window=not is_frozen(),
     )
 
 
@@ -497,7 +499,7 @@ def client_job_file(job_id: str):
     if name not in files or not Path(files[name]).is_file():
         abort(404)
 
-    return send_file(files[name], as_attachment=True)
+    return send_file(os.path.abspath(files[name]), as_attachment=True)
 
 
 @router.route("/client/folders", methods=["GET", "POST"])
@@ -567,6 +569,9 @@ def pick_folder():
 
     if not is_local():
         return failure("error.local_only", 403)
+
+    if is_frozen():
+        return failure("error.folder_window", 501)
 
     data = request.get_json(silent=True)
     start = str(data.get("path") or "") if isinstance(data, dict) else ""

@@ -3,6 +3,7 @@ Update a playlist downloaded in a folder, from the web UI.
 """
 
 import json
+import os
 import re
 import uuid
 from pathlib import Path
@@ -67,7 +68,8 @@ def check_playlist(
     if not songs:
         raise ValueError("error.playlist")
 
-    known = gather_known_songs(str(folder / settings["output"]), settings["format"])
+    songs_folder = folder / os.path.dirname(settings["output"].split("{", 1)[0])
+    known = gather_known_songs(str(songs_folder / "{title}"), settings["format"])
     urls = {song.url for song in songs}
     # A name with braces would be filled like a template, use the default then
     m3u_files = [
@@ -161,7 +163,8 @@ def update_playlist(
 
     playlist = [(song, check["found"].get(song.url)) for song in check["songs"]]
     if not check["missing"]:
-        write_m3u(check["folder"] / check["m3u"], playlist, check["folder"])
+        m3u_file = check["folder"] / check["m3u"]
+        write_m3u(m3u_file, playlist, m3u_file.parent)
         return None
 
     changes = {"m3u": check["m3u"], "overwrite": "skip"}

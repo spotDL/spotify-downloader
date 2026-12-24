@@ -85,14 +85,16 @@ async function pollDownloads() {
 // Songs the user ticked or unticked, kept when the results are refreshed
 const choices = new Map();
 
-async function loadResults(query) {
-    await replaceWith("search-list", "/client/search?" + new URLSearchParams({ q: query }));
+async function loadResults(query, polling = false) {
+    const params = new URLSearchParams({ q: query });
+    if (polling) params.set("poll", "1");
+    await replaceWith("search-list", "/client/search?" + params);
     for (const box of document.querySelectorAll("input[name=url]")) {
         if (choices.has(box.value)) box.checked = choices.get(box.value);
     }
     updateGroups();
     if (document.getElementById("search-list").dataset.active === "true") {
-        setTimeout(() => loadResults(query), 1000);
+        setTimeout(() => loadResults(query, true), 1000);
     }
 }
 
@@ -256,7 +258,9 @@ function deletePreset() {
 
 async function resetOptions() {
     localStorage.removeItem("spotdl:last");
-    await loadOptions();
+    const playlistFolder = document.getElementById("playlist-folder");
+    playlistFolder?.querySelector("#folder-box")?.remove();
+    await (playlistFolder ? loadPlaylistPage() : loadOptions());
 }
 
 // SAVE TO A FOLDER
@@ -502,11 +506,12 @@ async function saveToPicked(job, clicked) {
         if (sessionStorage.getItem(saved)) continue;
         sessionStorage.setItem(saved, "1");
         try {
+            const response = await fetch(file.href);
+            if (!response.ok) throw new Error(response.statusText);
             const parts = file.dataset.file.split("/");
             let directory = target;
             for (const part of parts.slice(0, -1)) directory = await directory.getDirectoryHandle(part, { create: true });
             const handle = await directory.getFileHandle(parts.at(-1), { create: true });
-            const response = await fetch(file.href);
             await response.body.pipeTo(await handle.createWritable());
         } catch {
             sessionStorage.removeItem(saved);

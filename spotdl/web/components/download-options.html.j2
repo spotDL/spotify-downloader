@@ -64,7 +64,9 @@
                     <div class="flex gap-2">
                         <input id="folder-path" class="input input-sm input-bordered flex-1"
                             placeholder="{{ t('destination.path') }}" onchange="browseFolder(this.value)" />
+                        {% if folder_window %}
                         <button type="button" class="btn btn-sm btn-primary" onclick="pickServerFolder()">{{ t("destination.choose") }}</button>
+                        {% endif %}
                     </div>
                     <div id="folder-list" class="flex flex-wrap gap-1 max-h-40 overflow-y-auto"></div>
                     <div class="flex gap-2">
