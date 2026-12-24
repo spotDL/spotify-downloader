@@ -4993,7 +4993,7 @@ interactions:
         class.\\n+    \\\"\\\"\\\"\\n+\\n+    def __init__(self):\\n+        \\\"\\\"\\\"\\n+
         \       Init the lyrics provider search and set headers.\\n+        \\\"\\\"\\\"\\n+\\n+
         \       super().__init__()\\n+\\n+        self.headers.update(\\n+            {\\n+
-        \               \\\"Authorization\\\": \\\"Bearer \\\"\\n+                \\\"alXXDbPZtK1m2RrZ8I4k2Hn8Ahsd0Gh_o076HYvcdlBvmc0ULL1H8Z8xRlew5qaG\\\",\\n+
+        \               \\\"Authorization\\\": \\\"Bearer \\\"\\n+                \\\"REDACTED_GENIUS_TOKEN\\\",\\n+
         \           }\\n+        )\\n+\\n+    def get_results(self, name: str, artists:
         List[str], **_) -> Dict[str, str]:\\n+        \\\"\\\"\\\"\\n+        Returns
         the results for the given song.\\n+\\n+        ### Arguments\\n+        -
@@ -5119,7 +5119,7 @@ interactions:
         \   `str` `song_name` : name of song\\n-    `list<str>` `song_artists` : list
         containing name of contributing artists\\n-    RETURNS `str`: Lyrics of the
         song.\\n-    Gets the lyrics of the song.\\n-    \\\"\\\"\\\"\\n-    headers
-        = {\\n-        \\\"Authorization\\\": \\\"Bearer alXXDbPZtK1m2RrZ8I4k2Hn8Ahsd0Gh_o076HYvcdlBvmc0ULL1H8Z8xRlew5qaG\\\",\\n-
+        = {\\n-        \\\"Authorization\\\": \\\"Bearer REDACTED_GENIUS_TOKEN\\\",\\n-
         \   }\\n-    headers.update(user_agent)\\n-\\n-    api_search_url = \\\"https://api.genius.com/search\\\"\\n-
         \   artist_str = \\\", \\\".join(\\n-        artist for artist in song_artists
         if artist.lower() not in song_name.lower()\\n-    )\\n-    search_query =
@@ -14307,7 +14307,7 @@ interactions:
         \   `str` `song_name` : name of song\\n-    `list<str>` `song_artists` : list
         containing name of contributing artists\\n-    RETURNS `str`: Lyrics of the
         song.\\n-    Gets the lyrics of the song.\\n-    \\\"\\\"\\\"\\n-    headers
-        = {\\n-        \\\"Authorization\\\": \\\"Bearer alXXDbPZtK1m2RrZ8I4k2Hn8Ahsd0Gh_o076HYvcdlBvmc0ULL1H8Z8xRlew5qaG\\\",\\n-
+        = {\\n-        \\\"Authorization\\\": \\\"Bearer REDACTED_GENIUS_TOKEN\\\",\\n-
         \   }\\n-    headers.update(user_agent)\\n-\\n-    api_search_url = \\\"https://api.genius.com/search\\\"\\n-
         \   artist_str = \\\", \\\".join(\\n-        artist for artist in song_artists
         if artist.lower() not in song_name.lower()\\n-    )\\n-    search_query =
@@ -15976,7 +15976,7 @@ interactions:
         \   \\\"max_retries\\\": 3,\\n+    \\\"use_cache_file\\\": False,\\n+}\\n+\\n+DOWNLOADER_OPTIONS:
         DownloaderOptions = {\\n+    \\\"audio_providers\\\": [\\\"youtube-music\\\"],\\n+
         \   \\\"lyrics_providers\\\": [\\\"genius\\\", \\\"azlyrics\\\", \\\"musixmatch\\\"],\\n+
-        \   \\\"genius_token\\\": \\\"alXXDbPZtK1m2RrZ8I4k2Hn8Ahsd0Gh_o076HYvcdlBvmc0ULL1H8Z8xRlew5qaG\\\",\\n+
+        \   \\\"genius_token\\\": \\\"REDACTED_GENIUS_TOKEN\\\",\\n+
         \   \\\"playlist_numbering\\\": False,\\n+    \\\"scan_for_songs\\\": False,\\n+
         \   \\\"m3u\\\": None,\\n+    \\\"output\\\": \\\"{artists} - {title}.{output-ext}\\\",\\n+
         \   \\\"overwrite\\\": \\\"skip\\\",\\n+    \\\"search_query\\\": None,\\n+
@@ -24167,7 +24167,7 @@ interactions:
         \   `str` `song_name` : name of song\\n-    `list<str>` `song_artists` : list
         containing name of contributing artists\\n-    RETURNS `str`: Lyrics of the
         song.\\n-    Gets the lyrics of the song.\\n-    \\\"\\\"\\\"\\n-    headers
-        = {\\n-        \\\"Authorization\\\": \\\"Bearer alXXDbPZtK1m2RrZ8I4k2Hn8Ahsd0Gh_o076HYvcdlBvmc0ULL1H8Z8xRlew5qaG\\\",\\n-
+        = {\\n-        \\\"Authorization\\\": \\\"Bearer REDACTED_GENIUS_TOKEN\\\",\\n-
         \   }\\n-    headers.update(user_agent)\\n-\\n-    api_search_url = \\\"https://api.genius.com/search\\\"\\n-
         \   artist_str = \\\", \\\".join(\\n-        artist for artist in song_artists
         if artist.lower() not in song_name.lower()\\n-    )\\n-    search_query =
@@ -25842,7 +25842,7 @@ interactions:
         \   \\\"max_retries\\\": 3,\\n+    \\\"use_cache_file\\\": False,\\n+}\\n+\\n+DOWNLOADER_OPTIONS:
         DownloaderOptions = {\\n+    \\\"audio_providers\\\": [\\\"youtube-music\\\"],\\n+
         \   \\\"lyrics_providers\\\": [\\\"genius\\\", \\\"azlyrics\\\", \\\"musixmatch\\\"],\\n+
-        \   \\\"genius_token\\\": \\\"alXXDbPZtK1m2RrZ8I4k2Hn8Ahsd0Gh_o076HYvcdlBvmc0ULL1H8Z8xRlew5qaG\\\",\\n+
+        \   \\\"genius_token\\\": \\\"REDACTED_GENIUS_TOKEN\\\",\\n+
         \   \\\"playlist_numbering\\\": False,\\n+    \\\"playlist_retain_track_cover\\\":
         False,\\n+    \\\"scan_for_songs\\\": False,\\n+    \\\"m3u\\\": None,\\n+
         \   \\\"output\\\": \\\"{artists} - {title}.{output-ext}\\\",\\n+    \\\"overwrite\\\":
@@ -34081,7 +34081,7 @@ interactions:
         \   `str` `song_name` : name of song\\n-    `list<str>` `song_artists` : list
         containing name of contributing artists\\n-    RETURNS `str`: Lyrics of the
         song.\\n-    Gets the lyrics of the song.\\n-    \\\"\\\"\\\"\\n-    headers
-        = {\\n-        \\\"Authorization\\\": \\\"Bearer alXXDbPZtK1m2RrZ8I4k2Hn8Ahsd0Gh_o076HYvcdlBvmc0ULL1H8Z8xRlew5qaG\\\",\\n-
+        = {\\n-        \\\"Authorization\\\": \\\"Bearer REDACTED_GENIUS_TOKEN\\\",\\n-
         \   }\\n-    headers.update(user_agent)\\n-\\n-    api_search_url = \\\"https://api.genius.com/search\\\"\\n-
         \   artist_str = \\\", \\\".join(\\n-        artist for artist in song_artists
         if artist.lower() not in song_name.lower()\\n-    )\\n-    search_query =
@@ -35756,7 +35756,7 @@ interactions:
         \   \\\"max_retries\\\": 3,\\n+    \\\"use_cache_file\\\": False,\\n+}\\n+\\n+DOWNLOADER_OPTIONS:
         DownloaderOptions = {\\n+    \\\"audio_providers\\\": [\\\"youtube-music\\\"],\\n+
         \   \\\"lyrics_providers\\\": [\\\"genius\\\", \\\"azlyrics\\\", \\\"musixmatch\\\"],\\n+
-        \   \\\"genius_token\\\": \\\"alXXDbPZtK1m2RrZ8I4k2Hn8Ahsd0Gh_o076HYvcdlBvmc0ULL1H8Z8xRlew5qaG\\\",\\n+
+        \   \\\"genius_token\\\": \\\"REDACTED_GENIUS_TOKEN\\\",\\n+
         \   \\\"playlist_numbering\\\": False,\\n+    \\\"playlist_retain_track_cover\\\":
         False,\\n+    \\\"scan_for_songs\\\": False,\\n+    \\\"m3u\\\": None,\\n+
         \   \\\"output\\\": \\\"{artists} - {title}.{output-ext}\\\",\\n+    \\\"overwrite\\\":

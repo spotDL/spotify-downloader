@@ -119,6 +119,10 @@ def sanitize_string(string: str) -> str:
     # like to retain their equivalents, so they aren't removed in the prior loop
     output = output.replace('"', "'").replace(":", "-")
 
+    # A name made only of dots, like "..", would point to another folder
+    if output and not output.strip("."):
+        output = output.replace(".", "_")
+
     return output
 
 

@@ -1,0 +1,46 @@
+{% extends "base.html.j2" %}
+
+{% block content %}
+<div class="min-h-screen max-w-3xl mx-auto">
+    <div class="card card-bordered m-2 shadow-lg bg-base-100">
+        <div class="card-body p-4 flex-row flex-wrap items-center gap-2">
+            <div class="flex-1 min-w-48">
+                <h1 class="card-title">{{ t("history.title") }}</h1>
+                <p class="text-sm opacity-70">{{ t("history.info") }}</p>
+            </div>
+            <button class="btn btn-sm btn-error btn-outline" onclick="clearHistory()">{{ t("history.clear") }}</button>
+        </div>
+    </div>
+    <p id="history-empty" class="m-4 opacity-70" hidden>{{ t("history.empty") }}</p>
+    <div id="history-list"></div>
+</div>
+
+{# Filled in by the page script, one card per download #}
+<template id="history-entry">
+    <div class="card card-bordered m-2 shadow-lg bg-base-100">
+        <div class="card-body p-4">
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="flex-1 min-w-48">
+                    <div class="card-title" data-title></div>
+                    <div class="text-sm opacity-70"><span data-date></span> · <span data-count></span></div>
+                </div>
+                <a class="btn btn-sm btn-primary" data-again>{{ t("history.again") }}</a>
+                <button class="btn btn-sm btn-ghost" data-remove>{{ t("history.remove") }}</button>
+            </div>
+            <details>
+                <summary class="cursor-pointer text-sm">{{ t("history.songs") }}</summary>
+                <ul class="mt-2 space-y-1" data-songs></ul>
+            </details>
+        </div>
+    </div>
+</template>
+<template id="history-song">
+    <li class="flex items-center gap-2">
+        <div class="flex-1 min-w-0 truncate"><span class="font-semibold" data-name></span> <span class="text-sm opacity-70" data-artists></span></div>
+        <a class="btn btn-xs" data-again>{{ t("history.again") }}</a>
+    </li>
+</template>
+<script>
+    showHistory();
+</script>
+{% endblock content %}

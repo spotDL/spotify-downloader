@@ -107,3 +107,31 @@ def test_gen_m3u_files_list_directory(tmp_path, monkeypatch):
     gen_m3u_files(songs, "./{list}/", "", "mp3")
 
     assert (tmp_path / "mylist" / "mylist.m3u8").is_file()
+
+
+def test_gen_m3u_files_parent_directory(tmp_path, monkeypatch):
+    """A ".." in the given path is the user's own, so it's kept."""
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+
+    gen_m3u_files([_song(list_name="mylist")], "../list.m3u", "", "mp3")
+
+    assert (tmp_path / "list.m3u").is_file()
+    assert not any(cwd.iterdir())
+
+
+@pytest.mark.parametrize("list_name, folder", [("..", "__"), ("...", "___")])
+@pytest.mark.parametrize("template", ["{list}/list.m3u", "{list[0]}/list.m3u"])
+def test_gen_m3u_files_list_name_made_of_dots(
+    tmp_path, monkeypatch, template, list_name, folder
+):
+    """A list name made only of dots must not point to another directory."""
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+
+    gen_m3u_files([_song(list_name=list_name)], template, "", "mp3")
+
+    assert (cwd / folder / "list.m3u").is_file()
+    assert list(tmp_path.iterdir()) == [cwd]

@@ -1,0 +1,138 @@
+{% from "icons.html.j2" import icon %}
+{# Option titles and descriptions come from the language files, an empty
+   description falls back to the option's help in spotDL's arguments #}
+{% macro title(field) %}{{ t("option.%s.title" % field.key, field.flag) }}{% endmacro %}
+{% macro help(field) %}{{ t("option.%s.help" % field.key, field.help) }}{% endmacro %}
+{# One option per row: its name and description, the control on the right #}
+{% macro row(name, flag, description) %}
+<div class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-box border border-base-content/10 p-4">
+    <div class="flex-1 min-w-48">
+        <div class="font-semibold">{{ name }} <code class="text-xs opacity-60">{{ flag }}</code></div>
+        {% if description %}<p class="text-sm opacity-70">{{ description }}</p>{% endif %}
+    </div>
+    {{ caller() }}
+</div>
+{% endmacro %}
+<form id="download-options" class="modal-box max-w-5xl h-[calc(100vh-5em)] p-0 flex flex-col sm:flex-row"
+    onsubmit="event.preventDefault(); options_modal.close()">
+    <nav class="sm:w-56 shrink-0 bg-base-200 p-3 overflow-y-auto max-sm:max-h-40">
+        <h3 class="font-bold text-lg px-3 py-2">{{ t("options.title") }}</h3>
+        <ul class="menu w-full p-0">
+            <li><a data-section-link="destination" onclick="showOptionSection('destination')">{{ t("destination.title") }}</a></li>
+            {% for section, fields in sections %}
+            <li><a data-section-link="{{ section }}" onclick="showOptionSection('{{ section }}')">{{ t("section." ~ section) }}</a></li>
+            {% endfor %}
+            <li><a data-section-link="cookies" onclick="showOptionSection('cookies')">{{ t("section.cookies") }}</a></li>
+        </ul>
+    </nav>
+
+    <div class="flex-1 flex flex-col min-h-0">
+        <div class="flex flex-wrap items-center gap-2 p-4 border-b border-base-content/10">
+            <select id="preset-select" class="select select-sm w-48" onchange="loadPreset(this.value)"></select>
+            <button type="button" class="btn btn-sm" onclick="savePreset()">{{ t("options.save_preset") }}</button>
+            <button type="button" class="btn btn-sm" onclick="deletePreset()">{{ t("options.delete_preset") }}</button>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="resetOptions()">{{ t("options.reset") }}</button>
+            <button type="button" class="btn btn-sm btn-circle btn-ghost ml-auto"
+                onclick="options_modal.close()" title="{{ t('common.close') }}">✕</button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-6 [scrollbar-gutter:stable]">
+            <section data-section="destination" class="space-y-2">
+                <h2 class="text-2xl font-bold mb-4">{{ t("destination.title") }}</h2>
+                <label class="label cursor-pointer justify-start gap-2 whitespace-normal">
+                    <input type="radio" class="radio radio-sm" name="mode" value="browser" checked onchange="showDestination()" />
+                    {{ t("destination.browser") }}
+                </label>
+                <label class="label cursor-pointer justify-start gap-2 whitespace-normal" data-mode="picker">
+                    <input type="radio" class="radio radio-sm" name="mode" value="picker" onchange="showDestination()" />
+                    {{ t("destination.picker") }}
+                </label>
+                {% if local %}
+                <label class="label cursor-pointer justify-start gap-2 whitespace-normal">
+                    <input type="radio" class="radio radio-sm" name="mode" value="folder" onchange="showDestination()" />
+                    {{ t("destination.folder") }}
+                </label>
+                {% endif %}
+
+                <div id="picker-box" class="flex items-center gap-2" hidden>
+                    <button type="button" class="btn btn-sm" onclick="pickFolder()">{{ t("destination.choose") }}</button>
+                    <span id="picker-name" class="opacity-70">{{ t("destination.none") }}</span>
+                </div>
+
+                {% if local %}
+                <div id="folder-box" class="space-y-2" hidden>
+                    <div class="flex gap-2">
+                        <input id="folder-path" class="input input-sm input-bordered flex-1"
+                            placeholder="{{ t('destination.path') }}" onchange="browseFolder(this.value)" />
+                        {% if folder_window %}
+                        <button type="button" class="btn btn-sm btn-primary" onclick="pickServerFolder()">{{ t("destination.choose") }}</button>
+                        {% endif %}
+                    </div>
+                    <div id="folder-list" class="flex flex-wrap gap-1 max-h-40 overflow-y-auto"></div>
+                    <div class="flex gap-2">
+                        <input id="new-folder" class="input input-sm input-bordered flex-1"
+                            placeholder="{{ t('destination.new_name') }}" />
+                        <button type="button" class="btn btn-sm" onclick="createFolder()">{{ t("destination.create") }}</button>
+                    </div>
+                </div>
+                <a class="link link-primary text-sm block" href="/playlist">{{ t("destination.update_playlist") }}</a>
+                {% endif %}
+
+                <label class="label cursor-pointer justify-start gap-2 whitespace-normal">
+                    <input id="subfolder" type="checkbox" class="checkbox checkbox-sm" />
+                    {{ t("destination.subfolder") }}
+                </label>
+            </section>
+
+            {% for section, fields in sections %}
+            <section data-section="{{ section }}" class="space-y-2" hidden>
+                <h2 class="text-2xl font-bold mb-4">{{ t("section." ~ section) }}</h2>
+                {% for field in fields %}
+                {% call row(title(field), field.flag, help(field)) %}
+                {% if field.kind == "bool" %}
+                <input type="checkbox" class="toggle" name="{{ field.key }}" data-kind="bool" aria-label="{{ title(field) }}"
+                    data-const="{{ field.const|tojson }}" {{ "checked" if field.default == field.const }} />
+                {% elif field.kind == "list" %}
+                <div class="flex flex-wrap gap-3 w-full">
+                    {% for choice in field.choices %}
+                    <label class="label cursor-pointer gap-1">
+                        <input type="checkbox" class="checkbox checkbox-sm" name="{{ field.key }}" data-kind="list"
+                            value="{{ choice }}" {{ "checked" if choice in (field.default or []) }} />
+                        {{ choice }}
+                    </label>
+                    {% endfor %}
+                </div>
+                {% elif field.kind == "choice" %}
+                <select class="select select-sm w-48" name="{{ field.key }}" data-kind="choice" aria-label="{{ title(field) }}">
+                    {% if field.default is none %}<option value="">{{ t("options.not_set") }}</option>{% endif %}
+                    {% for choice in field.choices %}
+                    <option value="{{ choice }}" {{ "selected" if choice == field.default }}>{{ choice }}</option>
+                    {% endfor %}
+                </select>
+                {% elif field.kind == "int" %}
+                <input type="number" min="1" class="input input-sm input-bordered w-28" name="{{ field.key }}"
+                    data-kind="int" aria-label="{{ title(field) }}" value="{{ field.default if field.default is not none }}" />
+                {% else %}
+                <input type="{{ 'password' if field.secret else 'text' }}" class="input input-sm input-bordered w-full sm:w-72"
+                    name="{{ field.key }}" {{ 'data-secret autocomplete=off' if field.secret }}
+                    data-kind="{{ field.kind }}" aria-label="{{ title(field) }}"
+                    value="{{ (field.default or [])|join(', ') if field.kind == 'csv' else (field.default or '') }}" />
+                {% endif %}
+                {% endcall %}
+                {% endfor %}
+            </section>
+            {% endfor %}
+
+            <section data-section="cookies" class="space-y-2" hidden>
+                <h2 class="text-2xl font-bold mb-4">{{ t("section.cookies") }}</h2>
+                {% call row(t("option.cookie_file.title", "--cookie-file"), "--cookie-file", t("option.cookie_file.help", " ").strip()) %}
+                <input id="cookies-file" type="file" accept=".txt" class="file-input file-input-sm w-full sm:w-72" />
+                {% endcall %}
+            </section>
+        </div>
+
+        <div class="p-4 border-t border-base-content/10 flex justify-end">
+            <button class="btn btn-primary">{{ t("common.done") }}</button>
+        </div>
+    </div>
+</form>

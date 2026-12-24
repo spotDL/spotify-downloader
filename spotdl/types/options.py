@@ -44,7 +44,7 @@ class DownloaderOptions(TypedDict):
 
     audio_providers: List[str]
     lyrics_providers: List[str]
-    genius_token: str
+    genius_token: Optional[str]
     playlist_numbering: bool
     playlist_retain_track_cover: bool
     scan_for_songs: bool
@@ -139,7 +139,7 @@ class DownloaderOptionalOptions(TypedDict, total=False):
 
     audio_providers: List[str]
     lyrics_providers: List[str]
-    genius_token: str
+    genius_token: Optional[str]
     playlist_numbering: bool
     playlist_retain_track_cover: bool
     scan_for_songs: bool

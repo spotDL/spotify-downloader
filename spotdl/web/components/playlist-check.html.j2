@@ -1,0 +1,44 @@
+<div class="card card-bordered m-2 shadow-lg bg-base-100">
+    <div class="card-body p-4 space-y-2">
+        <h2 class="card-title">{{ check.title or t("search.songs", count=check.songs|length) }}</h2>
+        {% if check.up_to_date %}
+        <div class="alert alert-success"><span>{{ t("playlist.up_to_date") }}</span></div>
+        {% endif %}
+        <ul class="space-y-1">
+            <li>{{ t("playlist.songs", count=check.songs|length) }}</li>
+            <li>{{ t("playlist.missing", count=check.missing|length) }}</li>
+            <li>{{ t("playlist.extra", count=check.extra|length) }}</li>
+            <li>{{ t("playlist.m3u", name=check.m3u) }}</li>
+            {% if check.sync_file %}<li>{{ t("playlist.sync_file", name=check.sync_file.name) }}</li>{% endif %}
+        </ul>
+        {% if check.missing %}
+        <details class="collapse collapse-arrow bg-base-200" open>
+            <summary class="collapse-title font-semibold">{{ t("playlist.missing_list") }}</summary>
+            <ul class="collapse-content text-sm">
+                {% for song in check.missing %}
+                <li><a class="link link-hover" href="{{ song.url }}" target="_blank">{{ song.display_name }}</a></li>
+                {% endfor %}
+            </ul>
+        </details>
+        {% endif %}
+        {% if check.extra %}
+        <details class="collapse collapse-arrow bg-base-200" open>
+            <summary class="collapse-title font-semibold">{{ t("playlist.extra_list") }}</summary>
+            <ul class="collapse-content text-sm break-all">
+                {% for path in check.extra %}<li>{{ path.relative_to(check.folder) }}</li>{% endfor %}
+            </ul>
+        </details>
+        <label class="label cursor-pointer justify-start gap-2 whitespace-normal">
+            <input id="delete-extra" type="checkbox" class="checkbox checkbox-sm" />
+            {{ t("playlist.delete") }}
+        </label>
+        {% endif %}
+        {% if not check.up_to_date %}
+        <div class="card-actions justify-end">
+            <button class="btn btn-primary" data-check="{{ check.id }}" onclick="updatePlaylist(this.dataset.check)">
+                {{ t("playlist.update") }}
+            </button>
+        </div>
+        {% endif %}
+    </div>
+</div>

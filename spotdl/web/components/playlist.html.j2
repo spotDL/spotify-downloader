@@ -1,0 +1,44 @@
+{% extends "base.html.j2" %}
+{% from "icons.html.j2" import icon %}
+
+{% block content %}
+<div class="min-h-screen max-w-3xl mx-auto">
+    <div class="card card-bordered m-2 shadow-lg bg-base-100">
+        <div class="card-body p-4 space-y-3">
+            <h1 class="card-title">{{ t("playlist.title") }}</h1>
+            <p class="opacity-70">{{ t("playlist.info") }}</p>
+            {% if local %}
+            <input id="playlist-link" class="input input-bordered w-full" placeholder="{{ t('playlist.link') }}" />
+            <p class="text-sm opacity-70">{{ t("playlist.link_info") }}</p>
+            <div id="playlist-folder" class="space-y-2">
+                <div class="font-semibold">{{ t("playlist.folder") }}</div>
+            </div>
+            <div class="card-actions justify-end">
+                <button class="btn btn-circle" title="{{ t('options.title') }}" onclick="options_modal.showModal()">
+                    {{ icon("settings") }}
+                </button>
+                <button id="check-button" class="btn btn-primary" onclick="checkPlaylist()">
+                    {{ icon("search") }} {{ t("playlist.check") }}
+                </button>
+            </div>
+            {% else %}
+            <div class="alert alert-info"><span>{{ t("error.local_only") }}</span></div>
+            {% endif %}
+        </div>
+    </div>
+    <p id="playlist-error" class="text-error m-4"></p>
+    <div id="playlist-check"></div>
+</div>
+
+{% if local %}
+<dialog id="options_modal" class="modal">
+    <div id="download-options"></div>
+    <form method="dialog" class="modal-backdrop">
+        <button>{{ t("common.close") }}</button>
+    </form>
+</dialog>
+<script>
+    loadPlaylistPage();
+</script>
+{% endif %}
+{% endblock content %}

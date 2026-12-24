@@ -1,71 +1,78 @@
-<div id="download-list">
-    {# {% for client_song_download in client_song_downloads %}
-    <div class="song">
-        <h2>{{ client_song_download.song.title }}</h2>
-        <p>{{ client_song_download.song.artist }}</p>
-        <p>Progress: {{ client_song_download.progress }}%</p>
-        <p>Status: {{ client_song_download.message }}</p>
-    </div>
-    {% endfor %} #}
-
+{% from "icons.html.j2" import icon %}
+<div id="download-list" data-active="{{ active|tojson }}">
     <div class="m-2">
-        <h1 class="m-4 text-xl">Queue</h1>
-        {% if client_song_downloads|length == 0 %}
+        <h1 class="m-4 text-xl">{{ t("queue.title") }}</h1>
+        {% if not jobs %}
         <div class="alert alert-error shadow-lg">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
                 class="stroke-current flex-shrink-0 w-6 h-6">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
             </svg>
-            <span>No downloads are queued. Search for a song to begin.</span>
-        </div>
-        {% else %}
-        <div class="carousel carousel-end bg-base-200 rounded-box shadow-lg">
-            {% for client_song_download in client_song_downloads %}
-            <div key="{{ loop.index }}" class="carousel-item h-48">
-                <img src="{{ client_song_download.song.cover_url }}" />
-            </div>
-            {% endfor %}
-        </div>
-
-        <div class="card card-bordered my-2 shadow-lg card-compact bg-base-100">
-            {% for client_song_download in client_song_downloads %}
-            <div key="{{ loop.index }}" class="card-body grid grid-rows-1">
-                <h2 class="card-title">
-                    {{ client_song_download.song.name }} - {{ client_song_download.song.artist }}
-                </h2>
-
-                <p>
-                    {{ client_song_download.song.album_name }}
-                </p>
-                <div class="stat-figure text-primary flex space-x-2 items-center">
-                    {# <div v-if="client_song_download.isErrored()" class="badge badge-error gap-2">
-                        error
-                    </div> #}
-                    <span class="badge">
-                        {{ client_song_download.message }}
-                    </span>
-                    {# <button class="btn btn-error btn-outline btn-square"
-                        @click="dm.remove(client_song_download.song)">
-                        <Icon icon="clarity:trash-line" class="h-6 w-6" />
-                    </button> #}
-                    {# {{client_song_download}} #}
-                    {% if client_song_download.progress == 100 %}
-                    <a class="btn btn-square btn-ghost" data-attr="{href:'/api/download/file?file={{ client_song_download.path|urlencode|replace('
-                        /', '%2f' ) }}&client_id=' + $client_id}" download>
-                        <iconify-icon icon="clarity:download-line" style="font-size: 24px"></iconify-icon>
-                    </a>
-                    {% elif client_song_download.progress == 0 %}
-                    <button class="btn btn-circle btn-ghost loading"></button>
-                    {% else %}
-                    <progress class="progress w-56" value="{{client_song_download.progress}}" max="100"></progress>
-                    {% endif %}
-                </div>
-            </div>
-            {% endfor %}
+            <span>{{ t("queue.empty") }}</span>
         </div>
         {% endif %}
+        {% for job in jobs %}
+        {% set files = job.files() %}
+        {% set songs = job.songs.values()|selectattr("path")|map(attribute="path")|list %}
+        <div id="job-{{ job.id }}" class="card card-bordered my-2 shadow-lg bg-base-100 scroll-mt-4" data-job="{{ job.id }}" data-mode="{{ job.mode }}"
+            data-done="{{ (job.status == 'Done')|tojson }}" data-subfolder="{{ job.subfolder|tojson }}"
+            data-dir="{{ job.dirname }}">
+            <div class="card-body p-4">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="card-title flex-1">{{ t("status.Preparing") if job.status == "Preparing" else job.title or t("search.songs", count=job.songs|length) }}</h2>
+                    <span class="badge">{{ job.finished }}/{{ job.songs|length }}</span>
+                    <span class="badge {{ 'badge-error' if job.status.startswith('Error') }}">{{ t("status." ~ job.status, job.status) }}</span>
+                    {% if job.mode == "browser" and job.status == "Done" and files %}
+                    <a class="btn btn-sm btn-primary" data-fetch download
+                        href="{{ '/client/jobs/%s/file?name=%s' % (job.id, job.relative(files[0])|urlencode) if files|length == 1 else '/client/jobs/%s/zip' % job.id }}">
+                        {{ icon("download") }} {{ t("queue.save") }}
+                    </a>
+                    {% elif job.mode == "picker" and files %}
+                    <button class="btn btn-sm" data-save hidden onclick="saveToPicked(this.closest('[data-job]'), true)">
+                        {{ icon("download") }} {{ t("queue.save_picked") }}
+                    </button>
+                    {% endif %}
+                </div>
+                <p class="text-sm opacity-70 break-all">
+                    {% if job.mode == "folder" %}{{ job.folder or "" }}
+                    {% elif job.mode == "picker" %}{{ t("queue.picked") }}{% if job.subfolder %} / {{ job.dirname }}{% endif %}
+                    {% else %}{{ t("queue.browser") }}{% endif %}
+                </p>
+                {% for download in job.songs.values() %}
+                <div class="flex items-center gap-3 py-1">
+                    {% if download.song.cover_url %}
+                    <img src="{{ download.song.cover_url }}" loading="lazy" class="w-12 h-12 rounded object-cover" />
+                    {% else %}
+                    <div class="w-12 h-12 rounded bg-base-300"></div>
+                    {% endif %}
+                    <div class="flex-1 min-w-0">
+                        <a class="block font-semibold truncate link link-hover" href="{{ download.song.url }}" target="_blank">{{ download.song.name }} - {{ download.song.artist }}</a>
+                        <div class="text-sm opacity-70 truncate">{{ download.song.album_name or "" }}</div>
+                    </div>
+                    <span class="badge {{ 'badge-error' if download.message == 'Error' }}">{{ t("status." ~ download.message, download.message) }}</span>
+                    {% if download.message == "Error" %}
+                    {% elif download.path and job.mode != "folder" %}
+                    <a class="btn btn-square btn-ghost btn-sm" data-file="{{ job.relative(download.path) }}"
+                        href="/client/jobs/{{ job.id }}/file?name={{ job.relative(download.path)|urlencode }}"
+                        download title="{{ t('queue.save') }}">{{ icon("download") }}</a>
+                    {% elif download.path or download.progress == 100 %}
+                    {{ icon("check") }}
+                    {% elif download.progress == 0 %}
+                    <span class="loading loading-spinner"></span>
+                    {% else %}
+                    <progress class="progress w-32" value="{{ download.progress }}" max="100"></progress>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                {% for path in files if path not in songs %}
+                <a class="link text-sm" data-file="{{ job.relative(path) }}"
+                    href="/client/jobs/{{ job.id }}/file?name={{ job.relative(path)|urlencode }}" download>
+                    {{ job.relative(path) }}
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
     </div>
-
-
 </div>
