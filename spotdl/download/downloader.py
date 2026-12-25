@@ -26,7 +26,14 @@ from spotdl.providers.audio import (
     YouTube,
     YouTubeMusic,
 )
-from spotdl.providers.lyrics import AzLyrics, Genius, LyricsProvider, MusixMatch, Synced
+from spotdl.providers.lyrics import (
+    AzLyrics,
+    Genius,
+    Lrclib,
+    LyricsProvider,
+    MusixMatch,
+    Synced,
+)
 from spotdl.types.options import DownloaderOptionalOptions, DownloaderOptions
 from spotdl.types.song import Song
 from spotdl.utils.archive import Archive
@@ -62,6 +69,7 @@ AUDIO_PROVIDERS: Dict[str, Type[AudioProvider]] = {
 }
 
 LYRICS_PROVIDERS: Dict[str, Type[LyricsProvider]] = {
+    "lrclib": Lrclib,
     "genius": Genius,
     "musixmatch": MusixMatch,
     "azlyrics": AzLyrics,
@@ -407,7 +415,9 @@ class Downloader:
         """
 
         for lyrics_provider in self.lyrics_providers:
-            lyrics = lyrics_provider.get_lyrics(song.name, song.artists)
+            lyrics = lyrics_provider.get_lyrics(
+                song.name, song.artists, duration=song.duration
+            )
             if lyrics:
                 logger.debug(
                     "Found lyrics for %s on %s", song.display_name, lyrics_provider.name
