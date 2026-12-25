@@ -282,6 +282,7 @@ If you don't want the config to load automatically, change the `load_config` opt
         "youtube-music"
     ],
     "lyrics_providers": [
+        "lrclib",
         "genius",
         "azlyrics",
         "musixmatch"
@@ -403,7 +404,7 @@ Main options:
 
   --audio [{youtube,youtube-music,soundcloud,bandcamp,piped} ...]
                         The audio provider to use. You can provide more than one for fallback.
-  --lyrics [{genius,musixmatch,azlyrics,synced} ...]
+  --lyrics [{lrclib,genius,musixmatch,azlyrics,synced} ...]
                         The lyrics provider to use. You can provide more than one for fallback. Synced lyrics might not work correctly with some music players. For such cases it's better
                         to use `--generate-lrc` option.
   --genius-access-token GENIUS_TOKEN

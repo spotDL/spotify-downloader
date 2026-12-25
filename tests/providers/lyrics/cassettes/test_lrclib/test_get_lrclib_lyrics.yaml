@@ -1,0 +1,185 @@
+interactions:
+- request:
+    body: null
+    headers:
+      Accept:
+      - '*/*'
+      Accept-Encoding:
+      - gzip, deflate, br
+      Connection:
+      - keep-alive
+      User-Agent:
+      - spotDL v4.6.0 (https://github.com/spotDL/spotify-downloader)
+    method: GET
+    uri: https://lrclib.net/api/search?artist_name=Berri+Txarrak&track_name=Zertarako+amestu
+  response:
+    body:
+      string: "[{\"id\":30008432,\"name\":\"Zertarako Amestu\",\"trackName\":\"Zertarako
+        Amestu\",\"artistName\":\"Berri Txarrak\",\"albumName\":\"Denak Ez Du Balio-Singles
+        1997-2007\",\"duration\":83.0,\"instrumental\":false,\"hasWordSync\":false,\"plainLyrics\":\"Eta
+        lo bagaude, zertarako amestu?\\nTa zertan esnatu hemen ez bazaude?\\nEta lo
+        bagaude, zertarako amets egin\\netorriko diren egun libreekin?\\n\\nZertan
+        amets egin?\",\"syncedLyrics\":\"[00:30.69] Eta lo bagaude, zertarako amestu?\\n[00:37.96]
+        Ta zertan esnatu hemen ez bazaude?\\n[00:45.66] Eta lo bagaude, zertarako
+        amets egin\\n[00:52.63] etorriko diren egun libreekin?\\n[01:00.75] Zertan
+        amets egin?\\n[01:20.31] \",\"lyricsfile\":\"version: '1.0'\\nmetadata:\\n
+        \ title: Zertarako Amestu\\n  artist: Berri Txarrak\\n  album: Denak Ez Du
+        Balio-Singles 1997-2007\\n  duration_ms: 83000\\n  instrumental: false\\nlines:\\n-
+        text: Eta lo bagaude, zertarako amestu?\\n  start_ms: 30690\\n  end_ms: 37960\\n-
+        text: Ta zertan esnatu hemen ez bazaude?\\n  start_ms: 37960\\n  end_ms: 45660\\n-
+        text: Eta lo bagaude, zertarako amets egin\\n  start_ms: 45660\\n  end_ms:
+        52630\\n- text: etorriko diren egun libreekin?\\n  start_ms: 52630\\n  end_ms:
+        60750\\n- text: Zertan amets egin?\\n  start_ms: 60750\\n  end_ms: 80310\\n-
+        text: ''\\n  start_ms: 80310\\nplain: |-\\n  Eta lo bagaude, zertarako amestu?\\n
+        \ Ta zertan esnatu hemen ez bazaude?\\n  Eta lo bagaude, zertarako amets egin\\n
+        \ etorriko diren egun libreekin?\\n\\n  Zertan amets egin?\\n\"},{\"id\":15125838,\"name\":\"Zertarako
+        Amestu\",\"trackName\":\"Zertarako Amestu\",\"artistName\":\"Berri Txarrak\",\"albumName\":\"Denak
+        Ez Du Balio-Singles 1997-2007\",\"duration\":93.309388,\"instrumental\":false,\"hasWordSync\":true,\"plainLyrics\":\"Eta
+        lo bagaude, zertarako amestu?\\nTa zertan esnatu hemen ez bazaude?\\nEta lo
+        bagaude, zertarako amets egin\\netorriko diren egun libreekin?\\n\\nZertan
+        amets egin?\",\"syncedLyrics\":\"[00:29.76] Eta lo bagaude, zertarako amestu?\\n[00:33.36]
+        Ta zertan esnatu hemen ez bazaude?\\n[00:40.69] Eta lo bagaude, zertarako
+        amets egin\\n[00:47.82] etorriko diren egun libreekin?\\n[00:57.78] Zertan
+        amets egin?\\n[01:28.48] \",\"lyricsfile\":\"version: '1.0'\\nmetadata:\\n
+        \ title: Zertarako Amestu\\n  artist: Berri Txarrak\\n  album: Denak Ez Du
+        Balio-Singles 1997-2007\\n  duration_ms: 93309\\n  instrumental: false\\n
+        \ language: eu\\nlines:\\n- text: Eta lo bagaude, zertarako amestu?\\n  start_ms:
+        29630\\n  end_ms: 37060\\n  words:\\n  - text: 'Eta '\\n    start_ms: 29630\\n
+        \ - text: 'lo '\\n    start_ms: 29990\\n  - text: 'bagaude, '\\n    start_ms:
+        30090\\n  - text: 'zertarako '\\n    start_ms: 32790\\n  - text: amestu?\\n
+        \   start_ms: 33860\\n- text: Ta zertan esnatu hemen ez bazaude?\\n  start_ms:
+        37530\\n  end_ms: 44220\\n  words:\\n  - text: 'Ta '\\n    start_ms: 37530\\n
+        \ - text: 'zertan '\\n    start_ms: 37560\\n  - text: 'esnatu '\\n    start_ms:
+        37910\\n  - text: 'hemen '\\n    start_ms: 39020\\n  - text: 'ez '\\n    start_ms:
+        41060\\n  - text: bazaude?\\n    start_ms: 41310\\n- text: Eta lo bagaude,
+        zertarako amets egin\\n  start_ms: 44990\\n  end_ms: 52430\\n  words:\\n  -
+        text: 'Eta '\\n    start_ms: 44990\\n  - text: 'lo '\\n    start_ms: 45070\\n
+        \ - text: 'bagaude, '\\n    start_ms: 45170\\n  - text: 'zertarako '\\n    start_ms:
+        48030\\n  - text: 'amets '\\n    start_ms: 48990\\n  - text: egin\\n    start_ms:
+        50200\\n- text: etorriko diren egun libreekin?\\n  start_ms: 52870\\n  end_ms:
+        59650\\n  words:\\n  - text: 'etorriko '\\n    start_ms: 52870\\n  - text:
+        'diren '\\n    start_ms: 53500\\n  - text: 'egun '\\n    start_ms: 55680\\n
+        \ - text: libreekin?\\n    start_ms: 56200\\n- text: Zertan amets egin?\\n
+        \ start_ms: 60140\\n  end_ms: 67370\\n  words:\\n  - text: 'Zertan '\\n    start_ms:
+        60140\\n  - text: 'amets '\\n    start_ms: 60767\\n  - text: egin?\\n    start_ms:
+        61713\\nplain: |-\\n  Eta lo bagaude, zertarako amestu?\\n  Ta zertan esnatu
+        hemen ez bazaude?\\n  Eta lo bagaude, zertarako amets egin\\n  etorriko diren
+        egun libreekin?\\n\\n  Zertan amets egin?\\n\"},{\"id\":13568383,\"name\":\"Zertarako
+        amestu\",\"trackName\":\"Zertarako amestu\",\"artistName\":\"Berri Txarrak\",\"albumName\":\"Jaio.Musika.Hil\",\"duration\":84.0,\"instrumental\":false,\"hasWordSync\":false,\"plainLyrics\":\"Eta
+        lo bagaude, zertarako amestu?\\nTa zertan esnatu hemen ez bazaude?\\nEta lo
+        bagaude, zertarako amets egin\\netorriko diren egun libreekin?\\n\\nZertan
+        amets egin?\",\"syncedLyrics\":\"[00:30.69] Eta lo bagaude, zertarako amestu?\\n[00:37.96]
+        Ta zertan esnatu hemen ez bazaude?\\n[00:45.66] Eta lo bagaude, zertarako
+        amets egin\\n[00:52.63] etorriko diren egun libreekin?\\n[01:00.75] Zertan
+        amets egin?\\n[01:20.31] \",\"lyricsfile\":\"version: '1.0'\\nmetadata:\\n
+        \ title: Zertarako amestu\\n  artist: Berri Txarrak\\n  album: Jaio.Musika.Hil\\n
+        \ duration_ms: 84000\\n  instrumental: false\\nlines:\\n- text: Eta lo bagaude,
+        zertarako amestu?\\n  start_ms: 30690\\n  end_ms: 37960\\n- text: Ta zertan
+        esnatu hemen ez bazaude?\\n  start_ms: 37960\\n  end_ms: 45660\\n- text: Eta
+        lo bagaude, zertarako amets egin\\n  start_ms: 45660\\n  end_ms: 52630\\n-
+        text: etorriko diren egun libreekin?\\n  start_ms: 52630\\n  end_ms: 60750\\n-
+        text: Zertan amets egin?\\n  start_ms: 60750\\n  end_ms: 80310\\n- text: ''\\n
+        \ start_ms: 80310\\nplain: |-\\n  Eta lo bagaude, zertarako amestu?\\n  Ta
+        zertan esnatu hemen ez bazaude?\\n  Eta lo bagaude, zertarako amets egin\\n
+        \ etorriko diren egun libreekin?\\n\\n  Zertan amets egin?\\n\"},{\"id\":34776628,\"name\":\"Zertarako
+        amestu\",\"trackName\":\"Zertarako amestu\",\"artistName\":\"Berri Txarrak\",\"albumName\":\"Denak
+        Ez Du Balio (Singles 1997\u20132007)\",\"duration\":93.0,\"instrumental\":false,\"hasWordSync\":true,\"plainLyrics\":\"Eta
+        lo bagaude, zertarako amestu?\\nTa zertan esnatu hemen ez bazaude?\\nEta lo
+        bagaude, zertarako amets egin\\netorriko diren egun libreekin?\\n\\nZertan
+        amets egin?\",\"syncedLyrics\":\"[00:30.69] Eta lo bagaude, zertarako amestu?\\n[00:37.96]
+        Ta zertan esnatu hemen ez bazaude?\\n[00:45.66] Eta lo bagaude, zertarako
+        amets egin\\n[00:52.63] etorriko diren egun libreekin?\\n[01:00.75] Zertan
+        amets egin?\\n[01:20.31] \",\"lyricsfile\":\"version: '1.0'\\nmetadata:\\n
+        \ title: Zertarako amestu\\n  artist: Berri Txarrak\\n  album: Denak Ez Du
+        Balio (Singles 1997\u20132007)\\n  duration_ms: 93000\\n  instrumental: false\\n
+        \ language: eu\\nlines:\\n- text: Eta lo bagaude, zertarako amestu?\\n  start_ms:
+        29630\\n  end_ms: 37060\\n  words:\\n  - text: 'Eta '\\n    start_ms: 29630\\n
+        \ - text: 'lo '\\n    start_ms: 29990\\n  - text: 'bagaude, '\\n    start_ms:
+        30090\\n  - text: 'zertarako '\\n    start_ms: 32790\\n  - text: amestu?\\n
+        \   start_ms: 33860\\n- text: Ta zertan esnatu hemen ez bazaude?\\n  start_ms:
+        37530\\n  end_ms: 44220\\n  words:\\n  - text: 'Ta '\\n    start_ms: 37530\\n
+        \ - text: 'zertan '\\n    start_ms: 37560\\n  - text: 'esnatu '\\n    start_ms:
+        37910\\n  - text: 'hemen '\\n    start_ms: 39020\\n  - text: 'ez '\\n    start_ms:
+        41060\\n  - text: bazaude?\\n    start_ms: 41310\\n- text: Eta lo bagaude,
+        zertarako amets egin\\n  start_ms: 44990\\n  end_ms: 52430\\n  words:\\n  -
+        text: 'Eta '\\n    start_ms: 44990\\n  - text: 'lo '\\n    start_ms: 45070\\n
+        \ - text: 'bagaude, '\\n    start_ms: 45170\\n  - text: 'zertarako '\\n    start_ms:
+        48030\\n  - text: 'amets '\\n    start_ms: 48990\\n  - text: egin\\n    start_ms:
+        50200\\n- text: etorriko diren egun libreekin?\\n  start_ms: 52870\\n  end_ms:
+        59650\\n  words:\\n  - text: 'etorriko '\\n    start_ms: 52870\\n  - text:
+        'diren '\\n    start_ms: 53500\\n  - text: 'egun '\\n    start_ms: 55680\\n
+        \ - text: libreekin?\\n    start_ms: 56200\\n- text: Zertan amets egin?\\n
+        \ start_ms: 60140\\n  end_ms: 67370\\n  words:\\n  - text: 'Zertan '\\n    start_ms:
+        60140\\n  - text: 'amets '\\n    start_ms: 60767\\n  - text: egin?\\n    start_ms:
+        61713\\nplain: |-\\n  Eta lo bagaude, zertarako amestu?\\n  Ta zertan esnatu
+        hemen ez bazaude?\\n  Eta lo bagaude, zertarako amets egin\\n  etorriko diren
+        egun libreekin?\\n\\n  Zertan amets egin?\\n\"},{\"id\":38719836,\"name\":\"Zertarako
+        amestu\",\"trackName\":\"Zertarako amestu\",\"artistName\":\"Berri Txarrak\",\"albumName\":\"Jaio\u200B.\u200BMusika\u200B.\u200BHil\",\"duration\":83.0,\"instrumental\":false,\"hasWordSync\":false,\"plainLyrics\":\"Eta
+        lo bagaude, zertarako amestu?\\nTa zertan esnatu hemen ez bazaude?\\nEta lo
+        bagaude, zertarako amets egin\\netorriko diren egun libreekin?\\n\\nZertan
+        amets egin?\",\"syncedLyrics\":\"[00:30.69]Eta lo bagaude, zertarako amestu?\\n[00:37.96]Ta
+        zertan esnatu hemen ez bazaude?\\n[00:45.66]Eta lo bagaude, zertarako amets
+        egin\\n[00:52.63]etorriko diren egun libreekin?\\n[01:00.75]Zertan amets egin?\\n[01:20.31]\",\"lyricsfile\":\"version:
+        '1.0'\\nmetadata:\\n  title: Zertarako amestu\\n  artist: Berri Txarrak\\n
+        \ album: Jaio\u200B.\u200BMusika\u200B.\u200BHil\\n  duration_ms: 83000\\n
+        \ instrumental: false\\nlines:\\n- text: Eta lo bagaude, zertarako amestu?\\n
+        \ start_ms: 30690\\n  end_ms: 37960\\n- text: Ta zertan esnatu hemen ez bazaude?\\n
+        \ start_ms: 37960\\n  end_ms: 45660\\n- text: Eta lo bagaude, zertarako amets
+        egin\\n  start_ms: 45660\\n  end_ms: 52630\\n- text: etorriko diren egun libreekin?\\n
+        \ start_ms: 52630\\n  end_ms: 60750\\n- text: Zertan amets egin?\\n  start_ms:
+        60750\\n  end_ms: 80310\\n- text: ''\\n  start_ms: 80310\\nplain: |-\\n  Eta
+        lo bagaude, zertarako amestu?\\n  Ta zertan esnatu hemen ez bazaude?\\n  Eta
+        lo bagaude, zertarako amets egin\\n  etorriko diren egun libreekin?\\n\\n
+        \ Zertan amets egin?\\n\"},{\"id\":31803407,\"name\":\"01 - Berri Txarrak
+        - Zertarako Amestu\",\"trackName\":\"01 - Berri Txarrak - Zertarako Amestu\",\"artistName\":\"Berri
+        Txarrak\",\"albumName\":\"JAIO.MUSIKA.HIL\",\"duration\":83.0,\"instrumental\":false,\"hasWordSync\":false,\"plainLyrics\":\"Eta
+        lo bagaude, zertarako amestu?\\nTa zertan esnatu hemen ez bazaude?\\nEta lo
+        bagaude, zertarako amets egin\\netorriko diren egun libreekin?\\n\\nZertan
+        amets egin?\",\"syncedLyrics\":\"[00:30.69] Eta lo bagaude, zertarako amestu?\\n[00:37.96]
+        Ta zertan esnatu hemen ez bazaude?\\n[00:45.66] Eta lo bagaude, zertarako
+        amets egin\\n[00:52.63] etorriko diren egun libreekin?\\n[01:00.75] Zertan
+        amets egin?\\n[01:20.31] \",\"lyricsfile\":\"version: '1.0'\\nmetadata:\\n
+        \ title: 01 - Berri Txarrak - Zertarako Amestu\\n  artist: Berri Txarrak\\n
+        \ album: JAIO.MUSIKA.HIL\\n  duration_ms: 83000\\n  instrumental: false\\nlines:\\n-
+        text: Eta lo bagaude, zertarako amestu?\\n  start_ms: 30690\\n  end_ms: 37960\\n-
+        text: Ta zertan esnatu hemen ez bazaude?\\n  start_ms: 37960\\n  end_ms: 45660\\n-
+        text: Eta lo bagaude, zertarako amets egin\\n  start_ms: 45660\\n  end_ms:
+        52630\\n- text: etorriko diren egun libreekin?\\n  start_ms: 52630\\n  end_ms:
+        60750\\n- text: Zertan amets egin?\\n  start_ms: 60750\\n  end_ms: 80310\\n-
+        text: ''\\n  start_ms: 80310\\nplain: |-\\n  Eta lo bagaude, zertarako amestu?\\n
+        \ Ta zertan esnatu hemen ez bazaude?\\n  Eta lo bagaude, zertarako amets egin\\n
+        \ etorriko diren egun libreekin?\\n\\n  Zertan amets egin?\\n\"}]"
+    headers:
+      CF-RAY:
+      - a6fb3c394d43fdd3-MAD
+      Connection:
+      - keep-alive
+      Content-Type:
+      - application/json
+      Date:
+      - Fri, 25 Dec 2026 22:20:49 GMT
+      Nel:
+      - '{"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}'
+      Report-To:
+      - '{"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=5oYChGguqVN0P6C920b4j3QcnOyzR0praop0xH1gNnmhd1pUDiVnIQ1IXBFt6wiijsS9i9MLt9NRYlmelSbDu6Im020dsOUJNySWaxVC31Ovnmk5gbK0Kc2VqX13"}]}'
+      Server:
+      - cloudflare
+      Transfer-Encoding:
+      - chunked
+      Vary:
+      - Accept-Encoding
+      - origin, access-control-request-method, access-control-request-headers
+      access-control-allow-origin:
+      - '*'
+      access-control-expose-headers:
+      - retry-after
+      alt-svc:
+      - h3=":443"; ma=86400
+      cf-cache-status:
+      - DYNAMIC
+      content-length:
+      - '10537'
+    status:
+      code: 200
+      message: OK
+version: 1
