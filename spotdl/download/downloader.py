@@ -415,7 +415,9 @@ class Downloader:
         """
 
         for lyrics_provider in self.lyrics_providers:
-            lyrics = lyrics_provider.get_lyrics(song.name, song.artists)
+            lyrics = lyrics_provider.get_lyrics(
+                song.name, song.artists, duration=song.duration
+            )
             if lyrics:
                 logger.debug(
                     "Found lyrics for %s on %s", song.display_name, lyrics_provider.name
