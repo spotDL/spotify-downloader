@@ -171,8 +171,7 @@ def test_song_from_data_dump():
     """
 
     # Loads from str
-    song = Song.from_data_dump(
-        """
+    song = Song.from_data_dump("""
         {
             "name": "Ropes",
             "artists": ["Dirty Palm", "Chandler Jewels"],
@@ -199,8 +198,7 @@ def test_song_from_data_dump():
             "url": "https://open.spotify.com/track/1t2qKa8K72IBC8yQlhD9bU",
             "popularity": 0
         }
-        """
-    )
+        """)
 
     assert song.name == "Ropes"
     assert song.artists == ["Dirty Palm", "Chandler Jewels"]
@@ -288,3 +286,101 @@ def test_song_from_dict():
     )
     assert song.explicit == False
     assert song.popularity == 0
+
+
+def test_list_from_search_term_avoids_per_song_requests(monkeypatch):
+    """
+    Tests that Song.list_from_search_term builds Song objects directly from
+    search results without calling Song.from_url for each item.
+    """
+
+    def fail_from_url(_url: str) -> Song:
+        raise AssertionError(
+            "Song.from_url should not be called by list_from_search_term"
+        )
+
+    sample_search_response = {
+        "tracks": {
+            "items": [
+                {
+                    "id": "track1",
+                    "name": "Ropes",
+                    "artists": [
+                        {"id": "artist1", "name": "Dirty Palm"},
+                        {"id": "artist2", "name": "Chandler Jewels"},
+                    ],
+                    "album": {
+                        "id": "album1",
+                        "name": "Ropes",
+                        "album_type": "single",
+                        "artists": [{"id": "artist1", "name": "Dirty Palm"}],
+                        "release_date": "2021-10-28",
+                        "total_tracks": 1,
+                        "images": [
+                            {"url": "https://img/small.jpg", "width": 64, "height": 64},
+                            {
+                                "url": "https://img/large.jpg",
+                                "width": 640,
+                                "height": 640,
+                            },
+                        ],
+                    },
+                    "disc_number": 1,
+                    "duration_ms": 188000,
+                    "track_number": 1,
+                    "explicit": False,
+                    "popularity": 55,
+                    "external_ids": {"isrc": "GB2LD2110301"},
+                    "external_urls": {
+                        "spotify": "https://open.spotify.com/track/track1"
+                    },
+                },
+                {
+                    "id": "deleted_track",
+                    "name": "   ",
+                    "artists": [{"id": "artist1", "name": "Dirty Palm"}],
+                    "album": {"id": "album2", "name": "Empty", "artists": []},
+                    "disc_number": 1,
+                    "duration_ms": 0,
+                    "track_number": 1,
+                    "explicit": False,
+                    "external_urls": {
+                        "spotify": "https://open.spotify.com/track/deleted"
+                    },
+                },
+            ]
+        }
+    }
+
+    monkeypatch.setattr(
+        Song, "search", staticmethod(lambda _term: sample_search_response)
+    )
+    monkeypatch.setattr(
+        Song, "from_url", classmethod(lambda _cls, url: fail_from_url(url))
+    )
+
+    songs = Song.list_from_search_term("Dirty Palm Ropes")
+
+    assert len(songs) == 1
+    song = songs[0]
+    assert song.name == "Ropes"
+    assert song.artists == ["Dirty Palm", "Chandler Jewels"]
+    assert song.artist == "Dirty Palm"
+    assert song.artist_id == "artist1"
+    assert song.album_id == "album1"
+    assert song.album_name == "Ropes"
+    assert song.album_artist == "Dirty Palm"
+    assert song.album_type == "single"
+    assert song.disc_number == 1
+    assert song.disc_count == 1
+    assert song.duration == 188
+    assert song.year == 2021
+    assert song.date == "2021-10-28"
+    assert song.track_number == 1
+    assert song.tracks_count == 1
+    assert song.isrc == "GB2LD2110301"
+    assert song.song_id == "track1"
+    assert song.explicit is False
+    assert song.popularity == 55
+    assert song.cover_url == "https://img/large.jpg"
+    assert song.url == "https://open.spotify.com/track/track1"

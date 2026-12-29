@@ -101,29 +101,54 @@ class Song:
         album_id = raw_track_meta["album"]["id"]
         raw_album_meta: Dict[str, Any] = spotify_client.album(album_id)  # type: ignore
 
-        # create song object
+        return cls._from_metadata(raw_track_meta, raw_album_meta, raw_artist_meta)
+
+    @classmethod
+    def _from_metadata(
+        cls,
+        raw_track_meta: Dict[str, Any],
+        raw_album_meta: Dict[str, Any],
+        raw_artist_meta: Optional[Dict[str, Any]] = None,
+    ) -> "Song":
+        """
+        Build a Song object from raw Spotify track, album, and optional artist metadata.
+        """
+
+        primary_artist_id = raw_track_meta["artists"][0]["id"]
+        album_artists = raw_album_meta.get("artists") or raw_track_meta["artists"]
+        copyrights = raw_album_meta.get("copyrights") or []
+        album_tracks = raw_album_meta.get("tracks", {}).get("items", [])
+        release_date = raw_album_meta.get("release_date", "")
+        year = (
+            int(release_date[:4])
+            if len(release_date) >= 4 and release_date[:4].isdigit()
+            else 0
+        )
+        images = raw_album_meta.get("images") or []
+
         return cls(
             name=raw_track_meta["name"],
             artists=[artist["name"] for artist in raw_track_meta["artists"]],
             artist=raw_track_meta["artists"][0]["name"],
             artist_id=primary_artist_id,
-            album_id=album_id,
-            album_name=raw_album_meta["name"],
-            album_artist=raw_album_meta["artists"][0]["name"],
+            album_id=raw_album_meta.get("id"),
+            album_name=raw_album_meta.get("name", ""),
+            album_artist=album_artists[0]["name"],
             album_type=raw_album_meta.get("album_type"),
-            copyright_text=(
-                raw_album_meta["copyrights"][0]["text"]
-                if raw_album_meta["copyrights"]
-                else None
-            ),
-            genres=raw_album_meta.get("genres", []) + raw_artist_meta.get("genres", []),
+            copyright_text=copyrights[0]["text"] if copyrights else None,
+            genres=raw_album_meta.get("genres", [])
+            + (raw_artist_meta.get("genres", []) if raw_artist_meta else []),
             disc_number=raw_track_meta["disc_number"],
-            disc_count=int(raw_album_meta["tracks"]["items"][-1]["disc_number"]),
+            disc_count=(
+                int(album_tracks[-1]["disc_number"])
+                if album_tracks
+                else raw_track_meta["disc_number"]
+            ),
             duration=int(raw_track_meta["duration_ms"] / 1000),
-            year=int(raw_album_meta["release_date"][:4]),
-            date=raw_album_meta["release_date"],
+            year=year,
+            date=release_date,
             track_number=raw_track_meta["track_number"],
-            tracks_count=raw_album_meta["total_tracks"],
+            tracks_count=raw_album_meta.get("total_tracks", 0),
             isrc=raw_track_meta.get("external_ids", {}).get("isrc"),
             song_id=raw_track_meta["id"],
             explicit=raw_track_meta["explicit"],
@@ -131,10 +156,11 @@ class Song:
             url=raw_track_meta["external_urls"]["spotify"],
             popularity=raw_track_meta.get("popularity"),
             cover_url=(
-                max(raw_album_meta["images"], key=lambda i: i["width"] * i["height"])[
-                    "url"
-                ]
-                if raw_album_meta["images"]
+                max(
+                    images,
+                    key=lambda i: (i.get("width") or 0) * (i.get("height") or 0),
+                )["url"]
+                if images
                 else None
             ),
         )
@@ -193,15 +219,18 @@ class Song:
         """
 
         raw_search_results = Song.search(search_term)
+        tracks = raw_search_results.get("tracks") or {}
 
         songs = []
-        for idx, _ in enumerate(raw_search_results.get("tracks", []).get("items", [])):
-            songs.append(
-                Song.from_url(
-                    "http://open.spotify.com/track/"
-                    + raw_search_results["tracks"]["items"][idx]["id"]
-                )
-            )
+        for item in tracks.get("items") or []:
+            if (
+                not item
+                or item.get("duration_ms", 0) == 0
+                or not item.get("name", "").strip()
+            ):
+                continue
+
+            songs.append(cls._from_metadata(item, item.get("album") or {}))
 
         return songs
 
