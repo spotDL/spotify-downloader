@@ -343,7 +343,7 @@ def convert(
     # Run ffmpeg
     with subprocess.Popen(
         [ffmpeg, *arguments],
-        stdin=subprocess.PIPE,
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         universal_newlines=False,
@@ -465,63 +465,69 @@ async def async_convert(
     process = await asyncio.create_subprocess_exec(
         ffmpeg,
         *arguments,
-        stdin=asyncio.subprocess.PIPE,
+        stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
         limit=2**20,
     )
 
-    if not progress_handler:
-        proc_out, _ = await process.communicate()
+    try:
+        if not progress_handler:
+            proc_out, _ = await process.communicate()
 
-        if process.returncode != 0:
-            version = get_ffmpeg_version(ffmpeg)
-            message = proc_out.decode("utf-8", errors="replace") if proc_out else ""
+            if process.returncode != 0:
+                version = get_ffmpeg_version(ffmpeg)
+                message = proc_out.decode("utf-8", errors="replace") if proc_out else ""
 
-            return False, {
-                "return_code": process.returncode,
-                "arguments": arguments,
-                "ffmpeg": ffmpeg,
-                "version": version[0],
-                "build_year": version[1],
-                "error": message,
-            }
+                return False, {
+                    "return_code": process.returncode,
+                    "arguments": arguments,
+                    "ffmpeg": ffmpeg,
+                    "version": version[0],
+                    "build_year": version[1],
+                    "error": message,
+                }
 
-        return True, None
+            return True, None
 
-    progress_handler(0)
+        progress_handler(0)
 
-    out_buffer = []
-    total_dur = None
+        out_buffer = []
+        total_dur = None
 
-    if process.stdout is not None:
-        while True:
-            try:
-                out_line_bytes = await process.stdout.readline()
-            except ValueError:
-                # A single line exceeded the stream limit; readline drops the
-                # buffered data, so skip the line and keep reading
-                continue
-            if not out_line_bytes:
-                break
+        if process.stdout is not None:
+            while True:
+                try:
+                    out_line_bytes = await process.stdout.readline()
+                except ValueError:
+                    # A single line exceeded the stream limit; readline drops the
+                    # buffered data, so skip the line and keep reading
+                    continue
+                if not out_line_bytes:
+                    break
 
-            out_line = out_line_bytes.decode("utf-8", errors="replace").strip()
-            if out_line == "":
-                continue
+                out_line = out_line_bytes.decode("utf-8", errors="replace").strip()
+                if out_line == "":
+                    continue
 
-            out_buffer.append(out_line)
+                out_buffer.append(out_line)
 
-            total_dur_match = DUR_REGEX.search(out_line)
-            if total_dur is None and total_dur_match:
-                total_dur = to_ms(**total_dur_match.groupdict())  # type: ignore
-                continue
-            if total_dur:
-                progress_time = TIME_REGEX.search(out_line)
-                if progress_time:
-                    elapsed_time = to_ms(**progress_time.groupdict())  # type: ignore
-                    progress_handler(int(elapsed_time / total_dur * 100))  # type: ignore
+                total_dur_match = DUR_REGEX.search(out_line)
+                if total_dur is None and total_dur_match:
+                    total_dur = to_ms(**total_dur_match.groupdict())  # type: ignore
+                    continue
+                if total_dur:
+                    progress_time = TIME_REGEX.search(out_line)
+                    if progress_time:
+                        elapsed_time = to_ms(**progress_time.groupdict())  # type: ignore
+                        progress_handler(int(elapsed_time / total_dur * 100))  # type: ignore
 
-    await process.wait()
+        await process.wait()
+    except BaseException:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+        raise
 
     if process.returncode != 0:
         version = get_ffmpeg_version(ffmpeg)
