@@ -77,6 +77,14 @@ class Piped(AudioProvider):
         )
         self.session = requests.Session()
 
+    def close(self) -> None:
+        """
+        Close the HTTP session and underlying yt-dlp instance.
+        """
+
+        self.session.close()
+        super().close()
+
     def get_results(self, search_term: str, **kwargs) -> List[Result]:
         """
         Get results from YouTube Music API and simplify them

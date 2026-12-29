@@ -128,6 +128,19 @@ class AudioProvider:
 
         self.audio_handler = YoutubeDL(yt_dlp_options)
 
+    def close(self) -> None:
+        """
+        Close the underlying yt-dlp instance and release open handles.
+        """
+
+        self.audio_handler.close()
+
+    def __enter__(self) -> "AudioProvider":
+        return self
+
+    def __exit__(self, *_args) -> None:
+        self.close()
+
     def get_results(self, search_term: str, **kwargs) -> List[Result]:
         """
         Get results from audio provider.
