@@ -52,6 +52,12 @@ dependencies = [
     "python-multipart>=0.0.20",
 ]
 
+[project.optional-dependencies]
+musixmatch = [
+    "curl_cffi>=0.15.0,<1",
+    "playwright>=1.62.0,<2",
+]
+
 [project.urls]
 Homepage = "https://github.com/spotDL/spotify-downloader/"
 Repository = "https://github.com/spotDL/spotify-downloader.git"

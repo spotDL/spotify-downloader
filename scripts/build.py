@@ -19,7 +19,9 @@ WEB_COMPONENTS_PATH = str(Path(spotdl.__file__).parent / "web" / "components")
 
 # Read modules from pyproject.toml
 modules = set(
-    module.split(" ")[0] for module in metadata("spotdl").get_all("Requires-Dist", [])
+    module.split(" ")[0]
+    for module in metadata("spotdl").get_all("Requires-Dist", [])
+    if "extra ==" not in module  # optional extras are not bundled
 )
 # spotapi is a transitive dependency (via spotipyFree), so it is not in
 # Requires-Dist; curl_cffi is spotapi's HTTP backend and ships a compiled

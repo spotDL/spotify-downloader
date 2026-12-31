@@ -27,6 +27,7 @@ from spotdl.providers.audio import (
     YouTubeMusic,
 )
 from spotdl.providers.lyrics import AzLyrics, Genius, LyricsProvider, MusixMatch, Synced
+from spotdl.providers.lyrics.musixmatch import MUSIXMATCH_AVAILABLE
 from spotdl.types.options import DownloaderOptionalOptions, DownloaderOptions
 from spotdl.types.song import Song
 from spotdl.utils.archive import Archive
@@ -192,6 +193,23 @@ class Downloader:
                 if not access_token:
                     raise DownloaderError("Genius token not found in settings")
                 self.lyrics_providers.append(Genius(access_token))
+            elif lyrics_provider == "musixmatch":
+                musixmatch_email = self.settings.get("musixmatch_email")
+                musixmatch_password = self.settings.get("musixmatch_password")
+                if not musixmatch_email or not musixmatch_password:
+                    logger.debug(
+                        "MusixMatch email/password not found in settings. Skipping MusixMatch."
+                    )
+                    continue
+                if not MUSIXMATCH_AVAILABLE:
+                    logger.warning(
+                        "MusixMatch support is not installed. Skipping MusixMatch. "
+                        'Install it with: pip install "spotdl[musixmatch]"'
+                    )
+                    continue
+                self.lyrics_providers.append(
+                    MusixMatch(musixmatch_email, musixmatch_password)
+                )
             else:
                 self.lyrics_providers.append(lyrics_class())
 
