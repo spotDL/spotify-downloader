@@ -6,17 +6,25 @@ import asyncio
 import json
 import logging
 import re
+import threading
 from typing import Dict, List, Optional
 from urllib.parse import quote
 
 from bs4 import BeautifulSoup, Tag
-from curl_cffi import requests
-from playwright.async_api import async_playwright
 
 from spotdl.providers.lyrics.base import LyricsProvider
 from spotdl.utils.config import GlobalConfig
 
-__all__ = ["MusixMatch"]
+# Only installed with the optional extra: pip install "spotdl[musixmatch]"
+try:
+    from curl_cffi import requests
+    from playwright.async_api import async_playwright
+
+    MUSIXMATCH_AVAILABLE = True
+except ImportError:
+    MUSIXMATCH_AVAILABLE = False
+
+__all__ = ["MUSIXMATCH_AVAILABLE", "MusixMatch"]
 logger = logging.getLogger(__name__)
 
 
@@ -28,6 +36,8 @@ class MusixMatch(LyricsProvider):
     ## email : Email address used to authenticate using Musixmatch
     ## password: Password used to authenticate using Musixmatch
     ## cookies : Cookies obtained from the authenticated browser session.
+    cookies: Optional[Dict[str, str]] = None
+    login_lock = threading.Lock()
 
     def __init__(self, email: str, password: str):
         """
@@ -36,16 +46,15 @@ class MusixMatch(LyricsProvider):
         - password: Password used to authenticate using Musixmatch
         - cookies: Cookies obtained from the authenticated browser session.
         """
+        if not MUSIXMATCH_AVAILABLE:
+            raise ImportError(
+                "MusixMatch support is not installed. "
+                'Install it with: pip install "spotdl[musixmatch]"'
+            )
+
         super().__init__()
         self.email = email
         self.password = password
-        try:
-            loop = asyncio.get_event_loop()
-        except RuntimeError:
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-
-        self.cookies = loop.run_until_complete(self.login_and_get_cookies())
 
     async def login_and_get_cookies(self) -> dict[str, str]:
         """
@@ -59,65 +68,66 @@ class MusixMatch(LyricsProvider):
             # Going to musixmatch to log in and get cookies for later use
 
             browser = await p.chromium.launch(headless=True)
-            page = await browser.new_page()
-            await page.goto("https://www.musixmatch.com/")
+            try:
 
-            await page.click("text= Login")
-            card = page.locator("div[tabindex='0']").filter(has_text="Community")
-            await card.wait_for(state="visible")
-            await card.click()
+                page = await browser.new_page()
+                await page.goto("https://www.musixmatch.com/")
 
-            email_btn = page.get_by_text("Continue with email")
-            await email_btn.wait_for(state="visible")
-            await email_btn.click()
+                await page.click("text= Login")
+                card = page.locator("div[tabindex='0']").filter(has_text="Community")
+                await card.wait_for(state="visible")
+                await card.click()
 
-            await page.wait_for_selector("input[type='email']", state="visible")
-            await page.fill("input[type ='Email']", self.email)
-            await page.fill("input[type ='Password']", self.password)
-            await page.get_by_text("Sign in", exact=True).click()
+                email_btn = page.get_by_text("Continue with email")
+                await email_btn.wait_for(state="visible")
+                await email_btn.click()
 
-            # Waiting for either redirection (success) or a login failed alert (failure)
+                await page.wait_for_selector("input[type='email']", state="visible")
+                await page.fill("input[type ='Email']", self.email)
+                await page.fill("input[type ='Password']", self.password)
+                await page.get_by_text("Sign in", exact=True).click()
 
-            failure_locator = (
-                page.get_by_text(re.compile("wrong credentials", re.I))
-                .or_(
-                    page.get_by_text(
-                        re.compile("email or password are incorrect", re.I)
+                # Waiting for either redirection (success) or a login failed alert (failure)
+
+                failure_locator = (
+                    page.get_by_text(re.compile("wrong credentials", re.I))
+                    .or_(
+                        page.get_by_text(
+                            re.compile("email or password are incorrect", re.I)
+                        )
+                    )
+                    .or_(page.get_by_text(re.compile("AUTH002", re.I)))
+                    .or_(page.get_by_text(re.compile("SignIn error", re.I)))
+                )
+                success = asyncio.ensure_future(
+                    page.wait_for_url(
+                        lambda url: "auth.musixmatch.com" not in url, timeout=10000
                     )
                 )
-                .or_(page.get_by_text(re.compile("AUTH002", re.I)))
-                .or_(page.get_by_text(re.compile("SignIn error", re.I)))
-            )
-            success = asyncio.ensure_future(
-                page.wait_for_url(
-                    lambda url: "auth.musixmatch.com" not in url, timeout=10000
+                failure = asyncio.ensure_future(
+                    failure_locator.first.wait_for(timeout=15000)
                 )
-            )
-            failure = asyncio.ensure_future(
-                failure_locator.first.wait_for(timeout=10000)
-            )
-            done, pending = await asyncio.wait(
-                {success, failure}, return_when=asyncio.FIRST_COMPLETED
-            )
-            for task in pending:
-                task.cancel()
-
-            if failure in done and failure.exception() is None:
-                raise RuntimeError(
-                    "MusixMatch login failed. Invalid email and password: "
-                    f"{self.email} {self.password}\n"
-                    "Remember that you have to create an account via 'Continue "
-                    "with email' at https://auth.musixmatch.com/."
+                done, pending = await asyncio.wait(
+                    {success, failure}, return_when=asyncio.FIRST_COMPLETED
                 )
+                for task in pending:
+                    task.cancel()
 
-            if success not in done or success.exception() is not None:
-                raise RuntimeError("MusixMatch login timed out after 10 seconds.")
+                if failure in done and failure.exception() is None:
+                    raise RuntimeError(
+                        "MusixMatch login failed. Invalid email and password: "
+                        "with email' at https://auth.musixmatch.com/."
+                    )
 
-            playwright_cookies = await page.context.cookies()
-            cookies_dict = {c["name"]: c["value"] for c in playwright_cookies}
+                if success not in done or success.exception() is not None:
+                    raise RuntimeError("MusixMatch login timed out after 10 seconds.")
 
-            await browser.close()
-            return cookies_dict
+                playwright_cookies = await page.context.cookies()
+                cookies_dict = {c["name"]: c["value"] for c in playwright_cookies}
+                return cookies_dict
+            finally:
+
+                await browser.close()
 
     def extract_lyrics(self, url: str, **_) -> Optional[str]:
         """
@@ -162,7 +172,9 @@ class MusixMatch(LyricsProvider):
         ### Returns
         - A dictionary with the results. (The key is the title and the value is the url.)
         """
-
+        with MusixMatch.login_lock:
+            if MusixMatch.cookies is None:
+                MusixMatch.cookies = asyncio.run(self.login_and_get_cookies())
         artists_str = ", ".join(
             artist for artist in artists if artist.lower() not in name.lower()
         )

@@ -41,6 +41,16 @@ Next, install spotDL by typing the following:
 pip install spotdl
 ```
 
+#### MusixMatch lyrics (optional)
+
+The MusixMatch lyrics provider logs in through a Chromium browser, so it is not installed by
+default. To use it, install the `musixmatch` extra and download Chromium:
+
+```shell
+pip install "spotdl[musixmatch]"
+playwright install chromium
+```
+
 ### Installing FFmpeg
 
 If using FFmpeg only for spotDL, you can install FFmpeg to your local directory.

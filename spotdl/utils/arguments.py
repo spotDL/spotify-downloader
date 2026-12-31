@@ -123,6 +123,7 @@ def parse_main_options(parser: _ArgumentGroup):
         choices=LYRICS_PROVIDERS.keys(),
         help=(
             "The lyrics provider to use. You can provide more than one for fallback. "
+            "MusixMatch requires the optional `spotdl[musixmatch]` install. "
             "For MusixMatch, create an account via 'Continue with email' at "
             "https://auth.musixmatch.com/, and specify --musixmatch-email and "
             "--musixmatch-password. "

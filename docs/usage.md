@@ -404,7 +404,7 @@ Main options:
   --audio [{youtube,youtube-music,soundcloud,bandcamp,piped} ...]
                         The audio provider to use. You can provide more than one for fallback.
   --lyrics [{genius,musixmatch,azlyrics,synced} ...]
-                        The lyrics provider to use. You can provide more than one for fallback. For MusixMatch, create an account via 'Continue with email' at https://auth.musixmatch.com/, and
+                        The lyrics provider to use. You can provide more than one for fallback. MusixMatch requires the optional `spotdl[musixmatch]` install. For MusixMatch, create an account via 'Continue with email' at https://auth.musixmatch.com/, and
                         specify --musixmatch-email and --musixmatch-password. Synced lyrics might not work correctly with some music players. For such cases it's better to use `--generate-lrc`
                         option.
   --genius-access-token GENIUS_TOKEN
